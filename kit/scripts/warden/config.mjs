@@ -25,6 +25,8 @@ export const FACTORY_DEFAULTS = {
     retry_minutes: 10, halt_notice_minutes: 30,
     // The Cargo profiles whose binaries count as builds for the CPU priority (`target/<profile>/`).
     cargo_profiles: ['debug', 'release'],
+    // Test reporter for guard scripts: 'dot' (default, one dot per test) or 'spec' (verbose with assertions).
+    guards_reporter: 'dot',
   },
   history: { keep_days: 90 },
   // The version line the factory bumps within (`"0.4"`, a string), and the manifests when the usual ones are not

@@ -396,7 +396,7 @@ async function runTrain(argv, factory) {
         ...(advisoriesRed ? [advisories] : []),
         install,
         () => step(t('train.step.rules'), ['node', 'scripts/warden/rules.mjs'], { kind: 'rules' }),
-        () => step(t('train.step.guards'), ['node', 'scripts/warden/guards.mjs', '--test-reporter=dot']),
+        () => step(t('train.step.guards'), ['node', 'scripts/warden/guards.mjs', `--test-reporter=${train.guards_reporter}`]),
         () => step(t('train.step.verify'), ['node', 'scripts/warden/verify.mjs', 'files'], { input: changed.join('\n'), kind: 'verify' }),
         () => (train.build ? step(train.build.title ?? t('train.step.build'), train.build.command) : { ok: true }),
       ];
