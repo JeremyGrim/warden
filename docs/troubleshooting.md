@@ -28,6 +28,7 @@ Fetch, rebase on the remote main branch, check your scope again, push again. Not
 
 `status.mjs` says `role: misdeclared`. The value of `warden.factory` names no tree of this project, so the kit takes no factory at all: the train, a release, a version bump and `disk.mjs clean --own` are refused, and so is a push to the main branch, from every tree. `factory_refused` gives the cause, and the message the gesture:
 
+- `unreadable_scope`: this Git cannot say which configuration the value comes from (`git config --show-scope` needs Git 2.26 or later). The value is refused rather than taken as unset. Update Git;
 - `not_local`: the value comes from the global or system configuration. Remove it there (`git config --global --unset warden.factory`) and declare the factory in the clone;
 - `missing`: the folder does not exist;
 - `not_a_tree`: the folder is not the top of a Git tree;

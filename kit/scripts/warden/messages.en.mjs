@@ -221,6 +221,7 @@ export const EN = {
   'status.role.unset': 'not set (no factory declared: git config warden.factory)',
   'status.role.misdeclared': 'misdeclared (the factory declaration is refused: no train, release or version bump runs, and no tree pushes to the main branch)',
   'factory.misdeclared': 'the factory declaration is refused, warden.factory = {declared}: {cause}',
+  'factory.refused.unreadable_scope': 'this Git cannot say which configuration the value comes from (git config --show-scope needs Git 2.26 or later), so it is not taken for the clone’s. Update Git, then check the value: git config --show-scope --get warden.factory',
   'factory.refused.not_local': 'the value comes from the global or system configuration, not from this clone. Remove it there (git config --global --unset warden.factory) and declare the factory in the clone: git config warden.factory "<factory tree>"',
   'factory.refused.missing': 'this folder does not exist. Declare the factory tree in the clone: git config warden.factory "<factory tree>"',
   'factory.refused.not_a_tree': 'this folder is not the top of a Git tree. Declare the root of the factory tree in the clone: git config warden.factory "<factory tree>"',

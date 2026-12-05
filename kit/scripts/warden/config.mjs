@@ -88,20 +88,27 @@ const gitLine = (args, cwd) => {
 // The scopes that are this clone's own configuration: `.git/config`, or a worktree's `config.worktree`.
 const CLONE_SCOPES = ['local', 'worktree'];
 
-// A workstation setting written in this clone's own configuration, never the global or system one.
-function cloneSetting(key, root) {
-  const out = gitLine(['config', '--show-scope', '--get', `warden.${key}`], root);
-  const [scope, ...value] = (out ?? '').split('\t');
-  return CLONE_SCOPES.includes(scope) ? value.join('\t').trim() || null : null;
+// A workstation setting, with the scope it comes from. `--show-scope` needs Git 2.26: an older Git refuses it, and a
+// value it cannot place is `unreadable`, never taken for the clone's. A failed read once gave "nothing declared", which
+// refuses nothing and opened the push to the main branch (the Lead's review, 5 December 2026).
+function scopedSetting(key, root, git) {
+  const out = git(['config', '--show-scope', '--get', `warden.${key}`], root);
+  if (out !== null) {
+    const [scope, ...value] = out.split('\t');
+    return { scope, value: value.join('\t').trim() || null };
+  }
+  const value = git(['config', '--get', `warden.${key}`], root);
+  return { scope: value ? 'unreadable' : null, value };
 }
 
 // The push slot of a tree, read from its clone only: `warden.slot` set in the clone, or the work folder of its main
-// root, as slot.mjs finds it.
-function cloneSlot(tree) {
-  const configured = cloneSetting('slot', tree);
-  if (configured) return configured;
-  const common = gitLine(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
-  if (!common) return null;
+// root, as slot.mjs finds it. `unreadable`: a slot is set, and Git cannot say where.
+function cloneSlot(tree, git) {
+  const { scope, value } = scopedSetting('slot', tree, git);
+  if (scope === 'unreadable') return { slot: null, unreadable: true };
+  if (value && CLONE_SCOPES.includes(scope)) return { slot: value, unreadable: false };
+  const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
+  if (!common) return { slot: null, unreadable: false };
   let factory = FACTORY_DEFAULTS;
   try {
     factory = readFactory(tree);
@@ -109,7 +116,7 @@ function cloneSlot(tree) {
     // An unreadable configuration in the other tree: its default work folder still says where its slot would be.
   }
   const { slot, work_dir: work } = factory;
-  return existsSync(join(dirname(common), work)) ? join(dirname(common), work, slot.name) : null;
+  return { slot: existsSync(join(dirname(common), work)) ? join(dirname(common), work, slot.name) : null, unreadable: false };
 }
 
 // The factory tree the workstation declares (`git config warden.factory`), taken only when it is the project's own:
@@ -117,23 +124,24 @@ function cloneSlot(tree) {
 // separate clone that shares this clone's push slot. A global value, or one naming another repository, was taken as it
 // was (5 December 2026, a question from the Praxis team on Cortex V2): such a value now names no factory, and what only
 // the factory may do is refused in every tree. `declared` is the raw value; `tree` is null unless the declaration holds;
-// `refused` says why it does not: `not_local`, `missing`, `not_a_tree` or `other_project`.
-export function factoryDeclaration(root = ROOT) {
-  const out = gitLine(['config', '--show-scope', '--get', 'warden.factory'], root);
-  const [scope, ...value] = (out ?? '').split('\t');
-  const declared = value.join('\t').trim() || null;
+// `refused` says why it does not: `unreadable_scope`, `not_local`, `missing`, `not_a_tree` or `other_project`.
+// `git` runs one Git command in a folder and gives its output, or null: a guard replaces it to play an older Git.
+export function factoryDeclaration(root = ROOT, { git = gitLine } = {}) {
+  const { scope, value: declared } = scopedSetting('factory', root, git);
   if (!declared) return { declared: null, tree: null, refused: null };
   const path = resolve(root, declared);
   const refuse = (refused) => ({ declared, tree: null, refused });
+  if (scope === 'unreadable') return refuse('unreadable_scope');
   if (!CLONE_SCOPES.includes(scope)) return refuse('not_local');
   if (!existsSync(path)) return refuse('missing');
-  const top = gitLine(['rev-parse', '--show-toplevel'], path);
+  const top = git(['rev-parse', '--show-toplevel'], path);
   if (!top || !sameTree(top, path)) return refuse('not_a_tree');
-  const common = (tree) => gitLine(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
+  const common = (tree) => git(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
   const [here, there] = [common(root), common(path)];
   if (here && there && sameTree(here, there)) return { declared, tree: path, refused: null };
-  const [slotHere, slotThere] = [cloneSlot(root), cloneSlot(path)];
-  if (slotHere && slotThere && sameTree(slotHere, slotThere)) return { declared, tree: path, refused: null };
+  const [slotHere, slotThere] = [cloneSlot(root, git), cloneSlot(path, git)];
+  if (slotHere.unreadable || slotThere.unreadable) return refuse('unreadable_scope');
+  if (slotHere.slot && slotThere.slot && sameTree(slotHere.slot, slotThere.slot)) return { declared, tree: path, refused: null };
   return refuse('other_project');
 }
 

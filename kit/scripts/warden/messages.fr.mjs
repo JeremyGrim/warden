@@ -221,6 +221,7 @@ export const FR = {
   'status.role.unset': 'non réglé (aucune fabrique déclarée : git config warden.factory)',
   'status.role.misdeclared': 'fabrique mal déclarée (la déclaration est refusée : ni train, ni release, ni montée de version, et aucun arbre ne pousse sur la branche principale)',
   'factory.misdeclared': 'la déclaration de la fabrique est refusée, warden.factory = {declared} : {cause}',
+  'factory.refused.unreadable_scope': 'ce Git ne sait pas dire de quelle configuration vient la valeur (git config --show-scope demande Git 2.26 ou plus récent) : elle n’est donc pas prise pour celle du clone. Mettre Git à jour, puis vérifier la valeur : git config --show-scope --get warden.factory',
   'factory.refused.not_local': 'la valeur vient de la configuration globale ou système, pas de ce clone. La retirer là (git config --global --unset warden.factory) et déclarer la fabrique dans le clone : git config warden.factory "<arbre de la fabrique>"',
   'factory.refused.missing': 'ce dossier n’existe pas. Déclarer l’arbre de la fabrique dans le clone : git config warden.factory "<arbre de la fabrique>"',
   'factory.refused.not_a_tree': 'ce dossier n’est pas la racine d’un arbre Git. Déclarer la racine de l’arbre de la fabrique dans le clone : git config warden.factory "<arbre de la fabrique>"',

@@ -236,6 +236,7 @@ export const UI_FR = {
   'ui.factory.none': 'aucune fabrique déclarée',
   'ui.factory.none_short': 'Sans fabrique',
   'ui.factory.misdeclared': 'fabrique mal déclarée',
+  'ui.factory.refused.unreadable_scope': 'ce Git ne sait pas dire d’où vient la valeur (il faut Git 2.26 ou plus récent)',
   'ui.factory.refused.not_local': 'réglée dans la configuration globale ou système, pas dans ce clone',
   'ui.factory.refused.missing': 'ce dossier n’existe pas',
   'ui.factory.refused.not_a_tree': 'ce dossier n’est pas la racine d’un arbre Git',

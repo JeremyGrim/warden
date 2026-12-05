@@ -236,6 +236,7 @@ export const UI_EN = {
   'ui.factory.none': 'no factory declared',
   'ui.factory.none_short': 'No factory',
   'ui.factory.misdeclared': 'factory misdeclared',
+  'ui.factory.refused.unreadable_scope': 'this Git cannot say where the value comes from (Git 2.26 or later is needed)',
   'ui.factory.refused.not_local': 'set in the global or system configuration, not in this clone',
   'ui.factory.refused.missing': 'this folder does not exist',
   'ui.factory.refused.not_a_tree': 'this folder is not the top of a Git tree',

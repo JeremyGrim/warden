@@ -129,6 +129,31 @@ test('a factory declared only in the global configuration is refused, the clone 
   assert.equal(role(root).role, 'factory', 'declared in the clone, it holds');
 });
 
+// A Git older than 2.26 refuses `--show-scope`: the value it cannot place is refused, never read as "nothing declared",
+// which would open the push to the main branch (the Lead's review, 5 December 2026).
+test('a value whose scope Git cannot read is refused, and the push to main with it', (t) => {
+  const { tray, root, git, at } = committed(t);
+  const real = (args, cwd) => {
+    const out = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    return out.status === 0 ? out.stdout.trim() || null : null;
+  };
+  const older = (args, cwd) => (args.includes('--show-scope') ? null : real(args, cwd));
+  assert.deepEqual(factoryDeclaration(root, { git: older }), { declared: null, tree: null, refused: null }, 'nothing declared: still nothing refused');
+  git('config', 'warden.factory', root);
+  const d = factoryDeclaration(root, { git: older });
+  assert.deepEqual(d, { declared: root, tree: null, refused: 'unreadable_scope' });
+  const toMain = { remoteRef: 'refs/heads/main' };
+  assert.match(mainPushRefusal({ toMain, factoryTree: d.tree, refused: misdeclaredText(d), root, branch: 'main' }) ?? '', /factory declaration is refused.*Git 2.26/);
+  // A separate clone whose slot Git cannot place is refused the same way.
+  const clone = join(tray, 'factory-clone');
+  spawnSync('git', ['clone', '--quiet', root, clone], { encoding: 'utf8' });
+  at(clone)('config', 'warden.slot', join(root, '.work', 'push-slot'));
+  git('config', 'warden.factory', clone);
+  assert.equal(factoryDeclaration(root).refused, null, 'with a Git that reads scopes, the clone holds');
+  const slotUnplaced = (args, cwd) => (args.includes('--show-scope') && args.includes('warden.slot') ? null : real(args, cwd));
+  assert.equal(factoryDeclaration(root, { git: slotUnplaced }).refused, 'unreadable_scope');
+});
+
 test('a separate clone is the factory when it shares the push slot, never otherwise', (t) => {
   const { tray, root, git, at } = committed(t);
   // (f) A separate clone of the project, which points to the same push slot.
