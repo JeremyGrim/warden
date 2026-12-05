@@ -147,7 +147,7 @@ Without `--from`, the text is read from the standard input. `deposit` checks the
 
 | Setting | Meaning |
 |---|---|
-| `git config warden.factory <path>` | The factory tree. The train runs only there, and only it pushes to the main branch: a push to it from any other tree is refused |
+| `git config warden.factory <path>` | The factory tree. The train runs only there, and only it pushes to the main branch: a push to it from any other tree is refused. It is taken only when it is set in the clone (never `--global`), names an existing folder at the top of a Git tree, and that tree is a worktree of the same clone, or a separate clone that shares this clone's push slot. Otherwise `status.mjs` says `role: misdeclared`, with `factory_declared` (the value) and `factory_refused` (`not_local`, `missing`, `not_a_tree` or `other_project`): no train, release, version bump or own cleanup runs, and no tree pushes to the main branch until it is fixed |
 | `git config warden.releaseDir <folder>` | Where a release with `"tree": "clone"` makes its clone (the system's temporary folder by default) |
 | `git config --add warden.agentTrees <folder>` | A folder that holds agent trees outside the clone's worktrees: their builds go to low priority during a train |
 | `git config warden.slot <folder>` | The slot folder, for a clone that is not a worktree of the main root |

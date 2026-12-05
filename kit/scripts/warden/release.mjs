@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readFactory, ROOT, runCaptured, sameTree, stationSetting } from './config.mjs';
+import { factoryDeclaration, misdeclaredText, readFactory, ROOT, runCaptured, sameTree, stationSetting } from './config.mjs';
 import { appendHistory, historyPath } from './history.mjs';
 import { t } from './messages.mjs';
 import { holder } from './slot.mjs';
@@ -80,8 +80,9 @@ async function build(argv, factory) {
   const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
   const conf = factory.release;
   if (!conf?.build || !conf.artifacts?.length) throw new Error(t('release.not_configured'));
-  const factoryTree = stationSetting('factory');
-  if (factoryTree && !sameTree(factoryTree, ROOT)) throw new Error(t('release.not_factory', { tree: factoryTree }));
+  const declared = factoryDeclaration();
+  if (declared.refused) throw new Error(misdeclaredText(declared));
+  if (declared.tree && !sameTree(declared.tree, ROOT)) throw new Error(t('release.not_factory', { tree: declared.tree }));
   const slot = stationSlot(factory);
   if (!slot) throw new Error(t('train.no_slot', { work: factory.work_dir }));
   // One big build at a time on the workstation: a train or a push holding the slot goes first.

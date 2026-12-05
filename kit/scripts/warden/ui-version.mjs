@@ -5,6 +5,7 @@
 import { t } from './ui-api.mjs';
 import { absent, badge, box, boxRow, btn, caption, fmtBytes, fmtDate, h, kv, link, short } from './ui-dom.mjs';
 import { cell, list } from './ui-list.mjs';
+import { noFactoryBadge, noFactoryText } from './ui-model.mjs';
 import { subbar } from './ui-views.mjs';
 
 const stat = (label, value) => h('div', { class: 'stat' }, h('span', null, label), h('b', null, value ?? '—'));
@@ -47,7 +48,7 @@ function releasesView(ctx, d) {
   const configured = Boolean(d.config?.factory?.release);
   const factoryTree = d.status.factory_tree;
   const holder = d.status.slot?.holder;
-  if (!factoryTree) out.push(box(boxRow(badge('unk', t('ui.factory.none_short')), h('span', { class: 'grow' }, t('ui.gesture.needs_factory')))));
+  if (!factoryTree) out.push(box(boxRow(badge(...noFactoryBadge(d.status)), h('span', { class: 'grow' }, noFactoryText(d.status)))));
   else if (!configured) out.push(box(boxRow(badge('unk', t('ui.release.not_configured')), h('span', { class: 'grow' }, t('ui.release.not_configured_text')))));
   else if (holder) out.push(box(boxRow(badge('run', t('ui.slot.held')), h('span', { class: 'grow' }, t('ui.release.slot_held', { tree: holder.tree ?? '?' })))));
   out.push(caption(null, t('ui.release.cap')));
@@ -95,7 +96,7 @@ export function renderVersion(ctx, d) {
     ? [d.absent?.version ? null : btn(t('ui.gesture.version_show'), () => ctx.gesture({ project: d, gesture: 'version.show', args: {}, title: t('ui.gesture.version_show'), command: 'node scripts/warden/version.mjs show', cwd: d.path }), { kind: 'g', fk: 'version:show' })]
     : [d.absent?.releases ? null : btn(head ? t('ui.release.build_from', { commit: short(head) }) : t('ui.release.build'), () => buildRelease(ctx, d, head), {
       disabled: !factoryTree || !head || !configured || held,
-      title: !factoryTree ? t('ui.gesture.needs_factory') : !head ? t('ui.release.no_commit') : t('ui.release.build_hint'), fk: 'version:build',
+      title: !factoryTree ? noFactoryText(d.status) : !head ? t('ui.release.no_commit') : t('ui.release.build_hint'), fk: 'version:build',
     })];
   const out = [subbar({
     items: [{ label: t('ui.tab.version') }, { label: t('ui.nature.release'), n: (d.releases ?? []).length }],

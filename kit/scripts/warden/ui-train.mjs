@@ -8,7 +8,7 @@ import {
 } from './ui-dom.mjs';
 import { renderDecisions } from './ui-decisions.mjs';
 import { cell, list } from './ui-list.mjs';
-import { baselineHolds, classTone, DECISIONS_SUB, factoryOf, haltLift, kitBefore, nextText, outcomeOf, trainState } from './ui-model.mjs';
+import { baselineHolds, classTone, DECISIONS_SUB, factoryOf, haltLift, kitBefore, nextText, noFactoryBadge, noFactoryText, outcomeOf, trainState } from './ui-model.mjs';
 import { subbar } from './ui-views.mjs';
 
 const SLOT_ABANDON_MIN = 50;
@@ -109,7 +109,7 @@ function stateBox(ctx, d) {
     project: d, gesture: 'train.dry_run', args: {}, title: t('ui.gesture.dry_run'),
     command: 'node scripts/warden/train.mjs run --dry-run', cwd: factoryTree,
     note: () => (baselineHolds(ctx.latest()) ? h('div', { class: 'exit' }, badge('halt', t('ui.halt.label')), h('span', { class: 'grow' }, t('ui.dry_run.halt_holds')), mono('_halt.json')) : null),
-  }), { disabled: !factoryTree, title: factoryTree ? t('ui.dry_run.title') : t('ui.gesture.needs_factory'), fk: 'train:dry' });
+  }), { disabled: !factoryTree, title: factoryTree ? t('ui.dry_run.title') : noFactoryText(status), fk: 'train:dry' });
   const holder = status.slot?.holder ?? null;
   const held = holder ? minutesSince(holder.since) ?? 0 : 0;
   return box(
@@ -120,7 +120,7 @@ function stateBox(ctx, d) {
       holder ? badge('run', t('ui.slot.held')) : badge('idle', t('ui.slot.free')),
       h('span', { class: 'grow wrap' }, holder ? t('ui.slot.held_long', { tree: holder.tree ?? '?', commit: holder.commit ?? '?', since: fmtDate(holder.since), minutes: Math.floor(held) }) : t('ui.slot.free_long')),
       holder ? h('span', { class: 'mcap' }, bar(held / SLOT_ABANDON_MIN, { over: held > SLOT_ABANDON_MIN * 0.8 }), h('span', null, t('ui.slot.abandon', { minutes: SLOT_ABANDON_MIN }))) : null),
-    factoryTree ? null : boxRow(badge('unk', t('ui.factory.none_short')), h('span', { class: 'grow' }, t('ui.gesture.needs_factory'))));
+    factoryTree ? null : boxRow(badge(...noFactoryBadge(status)), h('span', { class: 'grow' }, noFactoryText(status))));
 }
 
 // What did not run in a train: a halted train did not run all its checks, even with an empty `not_run`.

@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { factoryDeclaration, factoryTree, misdeclaredText } from './config.mjs';
 import { collectStatus, formatStatus } from './status.mjs';
+import { mainPushRefusal } from './verify.mjs';
 
 function repo(t) {
   const root = mkdtempSync(join(tmpdir(), 'status-'));
@@ -41,7 +43,9 @@ test('the status reads the tree, the dock and the role instead of guessing them'
   assert.equal(s.role, 'factory');
   assert.equal(s.hooks_active, true);
   git('config', 'warden.factory', join(root, '..', 'elsewhere'));
-  assert.equal(collectStatus({ root }).role, 'agent');
+  s = collectStatus({ root });
+  assert.equal(s.role, 'misdeclared', 'a folder that does not exist names no factory');
+  assert.equal(s.factory_refused, 'missing');
 });
 
 test('the text says each point on one line, and warns when the hooks are off', () => {
@@ -53,4 +57,87 @@ test('the text says each point on one line, and warns when the hooks are off', (
   assert.match(lines.join('\n'), /Role: agent/);
   assert.match(lines.join('\n'), /me\.txt: feature — refused: conflict/);
   assert.match(lines.at(-1), /git config core\.hooksPath \.githooks/);
+});
+
+// The factory is a tree of this project, declared in this clone: a global value, or a tree of another repository, was
+// taken as it was (5 December 2026). Such a declaration is refused, said, and opens nothing.
+function committed(t, prefix = 'factory-') {
+  const tray = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(tray, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }));
+  const at = (cwd) => (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const root = join(tray, 'project');
+  mkdirSync(join(root, '.work'), { recursive: true });
+  const git = at(root);
+  git('init', '--quiet', '-b', 'main');
+  for (const [key, value] of [['user.name', 'trial'], ['user.email', 'trial@example.test'], ['commit.gpgsign', 'false']]) git('config', key, value);
+  writeFileSync(join(root, 'README.md'), 'trial\n');
+  git('add', 'README.md');
+  git('commit', '--quiet', '-m', 'first');
+  return { tray, root, git, at };
+}
+
+const role = (root) => {
+  const s = collectStatus({ root });
+  return { role: s.role, tree: s.factory_tree, declared: s.factory_declared, refused: s.factory_refused };
+};
+
+test('a factory is recognised only in a tree of the same project, declared in the clone', (t) => {
+  const { tray, root, git, at } = committed(t);
+  // (a) Nothing declared: no role, nothing refused.
+  assert.deepEqual(role(root), { role: 'unset', tree: null, declared: null, refused: null });
+  assert.equal(mainPushRefusal({ toMain: { remoteRef: 'refs/heads/main' }, factoryTree: null, root, branch: 'main' }), null, 'before any declaration, nothing is refused');
+  // (b) The tree itself, declared in the clone.
+  git('config', 'warden.factory', root);
+  assert.deepEqual(role(root), { role: 'factory', tree: root, declared: root, refused: null });
+  // (c) Another worktree of the same clone: the factory there, an agent here.
+  const other = join(tray, 'factory-tree');
+  git('worktree', 'add', '--quiet', '--detach', other);
+  git('config', 'warden.factory', other);
+  assert.equal(role(root).role, 'agent');
+  assert.equal(role(other).role, 'factory');
+  // (d) A tree of another repository.
+  const foreign = join(tray, 'foreign');
+  mkdirSync(join(foreign, '.work'), { recursive: true });
+  at(foreign)('init', '--quiet', '-b', 'main');
+  git('config', 'warden.factory', foreign);
+  assert.deepEqual(role(root), { role: 'misdeclared', tree: null, declared: foreign, refused: 'other_project' });
+  assert.match(misdeclaredText(factoryDeclaration(root)), /another repository.*git config warden\.factory/);
+  // (g) A folder that does not exist, and one that is not the top of a tree.
+  git('config', 'warden.factory', join(tray, 'gone'));
+  assert.equal(role(root).refused, 'missing');
+  mkdirSync(join(root, 'sub'));
+  git('config', 'warden.factory', join(root, 'sub'));
+  assert.equal(role(root).refused, 'not_a_tree');
+  assert.equal(factoryTree(root), null, 'a refused declaration names no tree');
+});
+
+test('a factory declared only in the global configuration is refused, the clone value wins', (t) => {
+  const { tray, root, git } = committed(t);
+  // A global configuration of its own: the throwaway one of git-env.mjs can be shared with guards running alongside (the
+  // trial gives them one), and a global factory there would refuse their pushes.
+  const previous = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = join(tray, 'gitconfig');
+  t.after(() => {
+    if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = previous;
+  });
+  // (e) The workstation's global configuration names this very tree: still not the clone's declaration.
+  const written = root.replaceAll('\\', '/');
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[warden]\n\tfactory = ${written}\n`);
+  assert.deepEqual(role(root), { role: 'misdeclared', tree: null, declared: written, refused: 'not_local' });
+  git('config', 'warden.factory', root);
+  assert.equal(role(root).role, 'factory', 'declared in the clone, it holds');
+});
+
+test('a separate clone is the factory when it shares the push slot, never otherwise', (t) => {
+  const { tray, root, git, at } = committed(t);
+  // (f) A separate clone of the project, which points to the same push slot.
+  const clone = join(tray, 'factory-clone');
+  spawnSync('git', ['clone', '--quiet', root, clone], { encoding: 'utf8' });
+  git('config', 'warden.factory', clone);
+  assert.deepEqual(role(root), { role: 'misdeclared', tree: null, declared: clone, refused: 'other_project' }, 'no shared slot: another repository');
+  at(clone)('config', 'warden.slot', join(root, '.work', 'push-slot'));
+  at(clone)('config', 'warden.factory', clone);
+  assert.equal(role(root).role, 'agent');
+  assert.equal(role(clone).role, 'factory');
 });

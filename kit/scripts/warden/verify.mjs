@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readFactory, ROOT, runCaptured, sameTree, stationSetting } from './config.mjs';
+import { factoryDeclaration, misdeclaredText, readFactory, ROOT, runCaptured, sameTree, stationSetting } from './config.mjs';
 import { appendHistory, historyPath } from './history.mjs';
 import { t } from './messages.mjs';
 import { advisoryDatabase } from './npm-audit.mjs';
@@ -271,9 +271,12 @@ function releaseAfterPush(folder, commit) {
 }
 
 // Only the factory pushes to the main branch, once the workstation declares it: any other tree docks its branch and
-// the train takes it up. Before the factory is declared, nothing is refused for it.
-export function mainPushRefusal({ toMain, factoryTree, root = ROOT, branch }) {
-  if (!toMain || !factoryTree || sameTree(factoryTree, root)) return null;
+// the train takes it up. Before the factory is declared, nothing is refused for it. A refused declaration (`refused`,
+// its text) opens nothing: no tree pushes to the main branch until it is fixed (factoryDeclaration).
+export function mainPushRefusal({ toMain, factoryTree, refused = null, root = ROOT, branch }) {
+  if (!toMain) return null;
+  if (refused) return refused;
+  if (!factoryTree || sameTree(factoryTree, root)) return null;
   return t('verify.not_factory', { branch, tree: factoryTree });
 }
 
@@ -291,7 +294,8 @@ async function pushCommand(input) {
   }
   // One push to the main branch at a time on the workstation: the slot is taken before any verification.
   const toMain = refs.find((ref) => ref.remoteRef === `refs/heads/${main}`);
-  const notFactory = mainPushRefusal({ toMain, factoryTree: toMain ? stationSetting('factory') : null, branch: main });
+  const declaration = toMain ? factoryDeclaration() : null;
+  const notFactory = mainPushRefusal({ toMain, factoryTree: declaration?.tree, refused: declaration?.refused ? misdeclaredText(declaration) : null, branch: main });
   if (notFactory) {
     console.error(t('verify.push_refused', { reason: notFactory }));
     return false;

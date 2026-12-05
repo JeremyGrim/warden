@@ -7,7 +7,7 @@ import { renderConfig } from './ui-config.mjs';
 import { renderHealth } from './ui-health.mjs';
 import { renderHistory } from './ui-history.mjs';
 import { cell, list } from './ui-list.mjs';
-import { dockCounts, outcomeOf, reasonLong, STATE_STRIP, todoCount, trainState } from './ui-model.mjs';
+import { dockCounts, factoryWord, outcomeOf, reasonLong, STATE_STRIP, todoCount, trainState } from './ui-model.mjs';
 import { renderTrain } from './ui-train.mjs';
 import { renderVersion } from './ui-version.mjs';
 import { header, tabs } from './ui-views.mjs';
@@ -87,7 +87,7 @@ export function renderProjects(ctx) {
         cell(null, state.sub, { tone: state.tone, toneLabel: state.label }),
         cell(p.name, p.path, { strong: true, extra: flags ? h('span', { class: 'cs' }, flags) : null }),
         cell(t('ui.dock.counts', counts), holder ? t('ui.slot.held_short', { tree: holder.tree, since: fmtAge(holder.since) }) : t('ui.slot.free_short')),
-        cell(t('ui.kit.version', { v: p.kit.version }), [p.status.hooks_active ? t('ui.hooks.on') : t('ui.hooks.off'), p.status.factory_tree ? t('ui.factory.declared') : t('ui.factory.none')].join(' · ')),
+        cell(t('ui.kit.version', { v: p.kit.version }), [p.status.hooks_active ? t('ui.hooks.on') : t('ui.hooks.off'), factoryWord(p.status)].join(' · ')),
         p.absent?.history ? cell(null, null, { extra: absent(p.kit.version) }) : last ? cell(fmtDate(last.at), null, { extra: badge(outcome.tone, outcome.label) }) : cell(t('ui.train.no_train'), null, { quiet: true }),
         cell(n ? String(n) : '—', null, { right: true }),
       ],
@@ -112,7 +112,7 @@ export function renderProject(ctx) {
   const actions = remove ? [btn(remove.label, remove.run, { kind: remove.primary ? 'p' : 'g', title: remove.title, fk: 'project:remove' })] : [];
   const meta = [{ text: p.path, mono: true }];
   if (p.ok) {
-    meta.push(t('ui.kit.version', { v: p.kit.version }), p.status.hooks_active ? t('ui.hooks.on') : t('ui.hooks.off'), p.status.factory_tree ? t('ui.factory.declared') : t('ui.factory.none'));
+    meta.push(t('ui.kit.version', { v: p.kit.version }), p.status.hooks_active ? t('ui.hooks.on') : t('ui.hooks.off'), factoryWord(p.status));
   }
   if (p.here) meta.push(t('ui.projects.here'));
   if (!p.listed) meta.push(t('ui.projects.not_listed'));

@@ -21,7 +21,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FACTORY_DEFAULTS, readFactory, ROOT, run, runCaptured, sameTree, stationSetting } from './config.mjs';
+import { FACTORY_DEFAULTS, factoryDeclaration, misdeclaredText, readFactory, ROOT, run, runCaptured, sameTree, stationSetting } from './config.mjs';
 import { freeMemory, stationProcesses } from './disk.mjs';
 import { clearHalt, clearRefusal, clearTrain, continuedHalt, dockFolder, dockKey, haltHolds, readDock, readHalt, readyDeposits, whileHalted, writeHalt, writeRefusal, writeTrain } from './dock.mjs';
 import { appendHistory, historyPath } from './history.mjs';
@@ -139,10 +139,12 @@ function readStart(file) {
   }
 }
 
-// One factory at a time: once a factory tree is declared for the workstation, the train runs only there.
+// One factory at a time: once a factory tree is declared for the workstation, the train runs only there. A refused
+// declaration runs it nowhere.
 function checkFactoryTree() {
-  const factoryTree = stationSetting('factory');
-  if (factoryTree && !sameTree(factoryTree, ROOT)) throw new Error(t('train.not_factory', { tree: factoryTree }));
+  const declared = factoryDeclaration();
+  if (declared.refused) throw new Error(misdeclaredText(declared));
+  if (declared.tree && !sameTree(declared.tree, ROOT)) throw new Error(t('train.not_factory', { tree: declared.tree }));
 }
 
 // After an interrupted train (a killed process, a workstation out of memory, a power cut): the tree goes back where the

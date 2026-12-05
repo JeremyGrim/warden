@@ -109,3 +109,36 @@ test('the hooks refuse a finding at commit, verify the push, and give the slot b
   assert.equal(fixed.status, 0, fixed.stderr + fixed.stdout);
   assert.ok(await slotReleased(slot));
 });
+
+// A factory declared in another repository opened nothing it should not, and took the train elsewhere (5 December
+// 2026): now the push to the main branch, the train, the version bump and the factory's own cleanup are refused, with
+// the cause and the gesture that repairs it.
+test('a factory declared in another repository refuses the push to main and the factory gestures', (t) => {
+  const { repo, git, remoteHead } = project(t);
+  git('add', '-A');
+  assert.equal(git('commit', '--quiet', '-m', 'first').status, 0);
+  const foreign = join(dirname(repo), 'foreign');
+  mkdirSync(join(foreign, '.work'), { recursive: true });
+  spawnSync('git', ['init', '--quiet', '-b', 'main'], { cwd: foreign });
+  git('config', 'warden.factory', foreign);
+  const status = JSON.parse(spawnSync(process.execPath, ['scripts/warden/status.mjs', '--json'], { cwd: repo, encoding: 'utf8' }).stdout);
+  assert.equal(status.role, 'misdeclared');
+  assert.equal(status.factory_refused, 'other_project');
+  const pushed = git('push', '--quiet', 'origin', 'main');
+  assert.notEqual(pushed.status, 0, 'the push to main is refused');
+  assert.match(pushed.stderr, /factory declaration is refused.*another repository/);
+  assert.equal(remoteHead(), '', 'nothing reached the remote');
+  // From a linked worktree, the hook exports GIT_DIR as an absolute path: the other repository is still read as itself.
+  const linked = join(dirname(repo), 'linked');
+  git('worktree', 'add', '--quiet', '--detach', linked);
+  const fromLinked = spawnSync('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'], { cwd: linked, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')) });
+  assert.notEqual(fromLinked.status, 0, 'refused from a linked worktree too');
+  assert.match(fromLinked.stderr, /factory declaration is refused.*another repository/);
+  const kit = (...args) => spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8' });
+  for (const args of [['scripts/warden/train.mjs', 'run', '--dry-run'], ['scripts/warden/version.mjs', 'bump'], ['scripts/warden/disk.mjs', 'clean', '--own']]) {
+    const r = kit(...args);
+    assert.notEqual(r.status, 0, `${args.join(' ')} is refused`);
+    assert.match(r.stderr, /factory declaration is refused.*git config warden\.factory/, args.join(' '));
+  }
+  assert.equal(git('push', '--quiet', 'origin', 'main:feature').status, 0, 'a branch of its own still goes');
+});

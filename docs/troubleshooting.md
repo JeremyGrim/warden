@@ -24,6 +24,17 @@ Fetch, rebase on the remote main branch, check your scope again, push again. Not
 
 `git config warden.factory` names another tree. Agents dock; only the factory tree runs the train.
 
+## "the factory declaration is refused"
+
+`status.mjs` says `role: misdeclared`. The value of `warden.factory` names no tree of this project, so the kit takes no factory at all: the train, a release, a version bump and `disk.mjs clean --own` are refused, and so is a push to the main branch, from every tree. `factory_refused` gives the cause, and the message the gesture:
+
+- `not_local`: the value comes from the global or system configuration. Remove it there (`git config --global --unset warden.factory`) and declare the factory in the clone;
+- `missing`: the folder does not exist;
+- `not_a_tree`: the folder is not the top of a Git tree;
+- `other_project`: the tree belongs to another repository. A separate clone of the same project is taken once it shares the push slot: `git config warden.slot "<main root>/.work/push-slot"` in that clone.
+
+Then, in the clone: `git config warden.factory "<factory tree>"`, or `git config --unset warden.factory` while no factory is set up.
+
 ## A test passes on the second try
 
 It counts as passed, and the output names it "to watch". A timed test on a saturated workstation is the usual cause. If it keeps coming back, fix the test.

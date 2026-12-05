@@ -103,7 +103,14 @@ export const NATURES = () => [
   { id: 'kit', label: t('ui.nature.kit'), tone: 'todo' },
 ];
 
-export const natureOf = (kind) => ({ halt_memory: 'halt', halt_incomplete: 'halt', release: 'release', tree_removable: 'disk', tree_absent: 'disk', disk_alert: 'disk', kit_behind: 'kit', hooks_off: 'kit', decision: 'decision' })[kind] ?? 'kit';
+// What a project says of its factory: declared, none, or a declaration the kit refuses (status.mjs `factory_refused`).
+export const factoryWord = (s) => (s?.factory_refused ? t('ui.factory.misdeclared') : s?.factory_tree ? t('ui.factory.declared') : t('ui.factory.none'));
+export const factoryRefusedText = (s) => t('ui.factory.refused_text', { cause: t(`ui.factory.refused.${s.factory_refused}`) });
+// Why a gesture that runs in the factory tree is not offered: no factory, or a refused declaration.
+export const noFactoryText = (s) => (s?.factory_refused ? factoryRefusedText(s) : t('ui.gesture.needs_factory'));
+export const noFactoryBadge = (s) => (s?.factory_refused ? ['todo', t('ui.factory.misdeclared')] : ['unk', t('ui.factory.none_short')]);
+
+export const natureOf = (kind) => ({ halt_memory: 'halt', halt_incomplete: 'halt', release: 'release', tree_removable: 'disk', tree_absent: 'disk', disk_alert: 'disk', kit_behind: 'kit', hooks_off: 'kit', factory_misdeclared: 'kit', decision: 'decision' })[kind] ?? 'kit';
 
 export function caseWords(c) {
   const v = c.vars ?? {};
@@ -125,6 +132,7 @@ export function caseWords(c) {
       why: t('ui.why.decision', { by: v.by ?? '?' }), open: t('ui.open.decisions'), to: ['train', DECISIONS_SUB],
     };
     case 'hooks_off': return { title: t('ui.case.hooks_off'), detail: null, why: t('ui.why.hooks'), open: t('ui.open.settings'), to: ['config', 3] };
+    case 'factory_misdeclared': return { title: t('ui.case.factory_misdeclared'), detail: `warden.factory = ${v.declared ?? '?'}`, why: factoryRefusedText({ factory_refused: v.refused }), open: t('ui.open.settings'), to: ['config', 3] };
     default: return { title: c.kind, detail: null, why: '', open: t('ui.open.project'), to: ['train', 0] };
   }
 }

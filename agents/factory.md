@@ -28,6 +28,7 @@ You are the factory of a repository ruled by Warden. You are the only one who pu
    - `role: factory`: you are in your tree. Read `factory_fixes`: what you may commit yourself. Begin the shift (`factory-shift`).
    - `role: agent`: this is not your tree. Stop and tell the person where the factory tree is (`factory_tree`).
    - `role: unset`: no factory is declared. Set up the factory first (`factory-setup`), with the person's agreement for every workstation change.
+   - `role: misdeclared`: a value is declared and refused, `factory_refused` says why. No train runs anywhere. Tell the person the value (`factory_declared`), the cause and the gesture that repairs it; fixing `warden.factory` is a workstation change, made on their word.
 3. Run `node scripts/warden/train.mjs run --dry-run`. A train left interrupted is recovered by itself when its process is gone.
 4. If the Git hooks are inactive in your tree, turn them on (`git config core.hooksPath .githooks`). The hook is what verifies your pushes.
 

@@ -19,7 +19,7 @@ import { freemem, homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { stationSetting } from './config.mjs';
+import { factoryDeclaration, misdeclaredText } from './config.mjs';
 import { t } from './messages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -328,8 +328,10 @@ export async function evaluate({ root, config, quick = false, env = process.env 
     if (existsSync(join(root, frozen, 'target'))) alerts.push(t('disk.frozen_built', { dir: frozen }));
   }
   // The factory tree is not an agent's: it never counts in the worktree budget, nor ages (21 November). Nor does the
-  // release and version trees the factory keeps in its work folder.
-  const factoryTree = stationSetting('factory', root);
+  // release and version trees the factory keeps in its work folder. A refused declaration still spares the tree it names:
+  // a wrong value never offers a tree for removal.
+  const { declared } = factoryDeclaration(root);
+  const factoryTree = declared ? resolve(root, declared) : null;
   const kitTree = (path) => (factoryTree && resolve(path).toLowerCase() === resolve(factoryTree).toLowerCase()) || /[\\/](release|version|change)-tree$/.test(path);
   const trees = worktrees(root).filter((tree) => !kitTree(tree.path));
   if (trees.length > config.max_worktrees) alerts.push(t('disk.too_many_trees', { count: trees.length, max: config.max_worktrees }));
@@ -522,9 +524,9 @@ async function cleanCommand(argv, config) {
   const deep = argv.includes('--deep');
   let roots = null;
   if (argv.includes('--own')) {
-    const factoryTree = stationSetting('factory', ROOT);
-    if (!factoryTree || resolve(factoryTree).toLowerCase() !== ROOT.toLowerCase()) {
-      console.error(t('disk.clean.not_own', { tree: factoryTree ?? '-' }));
+    const declared = factoryDeclaration(ROOT);
+    if (declared.refused || !declared.tree || !samePath(declared.tree, ROOT)) {
+      console.error(declared.refused ? misdeclaredText(declared) : t('disk.clean.not_own', { tree: declared.tree ?? '-' }));
       process.exitCode = 1;
       return;
     }
@@ -532,7 +534,9 @@ async function cleanCommand(argv, config) {
   } else if (argv.includes('--tree')) {
     const named = argv[argv.indexOf('--tree') + 1];
     const tree = named && isAbsolute(named) ? resolve(named) : null;
-    const factoryTree = stationSetting('factory', ROOT);
+    // The declared tree is spared even when its declaration is refused: a wrong value never opens a cleanup.
+    const { declared } = factoryDeclaration(ROOT);
+    const factoryTree = declared ? resolve(ROOT, declared) : null;
     if (!tree || !cloneTree(ROOT, tree)) {
       console.error(t('disk.clean.not_a_tree', { tree: named ?? '-' }));
       process.exitCode = 1;

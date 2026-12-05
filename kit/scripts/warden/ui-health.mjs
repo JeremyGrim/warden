@@ -5,10 +5,10 @@
 import { t } from './ui-api.mjs';
 import { absent, badge, box, btn, caption, compareVersions, fmtClock, fmtDate, fmtGib, fmtNum, GIB, h, kv, measure, samePath, skeleton } from './ui-dom.mjs';
 import { cell, list } from './ui-list.mjs';
-import { factoryOf } from './ui-model.mjs';
+import { factoryOf, factoryRefusedText, noFactoryText } from './ui-model.mjs';
 import { subbar } from './ui-views.mjs';
 
-const roleText = (role) => ({ factory: t('ui.role.factory'), agent: t('ui.role.agent'), unset: t('ui.role.unset') })[role] ?? String(role ?? '—');
+const roleText = (role) => ({ factory: t('ui.role.factory'), agent: t('ui.role.agent'), unset: t('ui.role.unset'), misdeclared: t('ui.role.misdeclared') })[role] ?? String(role ?? '—');
 
 // The factory's own cleanup: always listed first, then applied with the same `--deep`.
 export function cleanOwn(ctx, d, deep = false) {
@@ -189,7 +189,9 @@ function kitView(ctx, d) {
       hooks,
       measure(t('ui.kit.rules'), s.rules_source ?? t('ui.kit.no_rules'), { mono: Boolean(s.rules_source) }),
       measure(t('ui.kit.role'), roleText(s.role), { cap: s.tree ?? '' }),
-      measure(t('ui.kit.factory_tree'), s.factory_tree ?? t('ui.factory.none'), { mono: Boolean(s.factory_tree) }),
+      s.factory_refused
+        ? measure(t('ui.kit.factory_tree'), s.factory_declared, { mono: true, tone: 'todo', toneLabel: t('ui.factory.misdeclared'), cap: factoryRefusedText(s) })
+        : measure(t('ui.kit.factory_tree'), s.factory_tree ?? t('ui.factory.none'), { mono: Boolean(s.factory_tree) }),
       measure(t('ui.kit.fixes'), (s.factory_fixes ?? []).join(', ') || '—', { mono: true }),
       measure(t('ui.kit.branch'), `${s.branch ?? '—'} · ${s.clean ? t('ui.kit.clean') : t('ui.kit.not_clean')}`, { cap: t('ui.kit.main_branch', { branch: s.main_branch ?? 'main', remote: s.remote ?? 'origin' }) }),
       measure(t('ui.kit.tasks'), s.task_tool ? t('ui.kit.set') : t('ui.cfg.unset')),
@@ -240,7 +242,7 @@ function rulesView(ctx, d) {
 export function renderHealth(ctx, d) {
   const sub = ctx.state.sub.health ?? 0;
   const factoryTree = d.status.factory_tree;
-  const clean = sub === 0 && !d.absent?.disk ? btn(t('ui.gesture.clean_own'), () => cleanOwn(ctx, d, false), { disabled: !factoryTree, title: factoryTree ? t('ui.clean.own_only') : t('ui.gesture.needs_factory'), fk: 'health:clean' }) : null;
+  const clean = sub === 0 && !d.absent?.disk ? btn(t('ui.gesture.clean_own'), () => cleanOwn(ctx, d, false), { disabled: !factoryTree, title: factoryTree ? t('ui.clean.own_only') : noFactoryText(d.status), fk: 'health:clean' }) : null;
   const out = [subbar({
     items: [{ label: t('ui.nature.disk') }, { label: t('ui.health.memory') }, { label: t('ui.nature.kit') }, { label: t('ui.health.rules') }],
     current: sub, onPick: (i) => ctx.setSub('health', i),
@@ -251,6 +253,6 @@ export function renderHealth(ctx, d) {
   else if (sub === 1) out.push(...memoryView(ctx, d));
   else if (sub === 2) out.push(...kitView(ctx, d));
   else out.push(...rulesView(ctx, d));
-  if (sub === 0 && !factoryTree) out.push(caption(null, t('ui.gesture.needs_factory')));
+  if (sub === 0 && !factoryTree) out.push(caption(null, noFactoryText(d.status)));
   return out;
 }

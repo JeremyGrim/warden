@@ -3,7 +3,7 @@
 // the kit tests spared when the kit did not change, a train of branches with one culprit, its structured refusal and
 // its return on a new commit, an incident of the workstation replayed, a red main branch that blames no branch and
 // lifts with its repair, a check that could not run and is said once when it persists, a patch version bump, a release, an interrupted train recovered, the history, the
-// factory role and the status an agent reads when it joins, and the interface: its reading, a decision answered, one tree
+// factory role, a factory declared in another repository refused, and the status an agent reads when it joins, and the interface: its reading, a decision answered, one tree
 // cleaned, a configuration change deposited and taken up, the plugin version. Nothing is simulated: real repositories, real hooks,
 // Cargo and pnpm. The projects live in a temporary folder removed at the end;
 // the report stays.
@@ -284,6 +284,16 @@ async function rustAndNode() {
     const before = project.head();
     const r = git(tree, 'push', 'origin', 'HEAD:main');
     check('a push to the main branch from an agent tree is refused, and nothing arrives', r.status !== 0 && r.text.includes('only the factory pushes to main') && project.head() === before, r.log);
+    // A factory declared in another repository is refused: no train, and no push to the main branch from any tree.
+    const foreign = join(TRAY, 'foreign-factory');
+    git(TRAY, 'init', '--quiet', '-b', 'main', foreign);
+    git(root, 'config', 'warden.factory', foreign);
+    const s = JSON.parse(node(tree, 'scripts/warden/status.mjs', '--json').text);
+    check('the status says the declaration is refused, and why', s.role === 'misdeclared' && s.factory_tree === null && s.factory_refused === 'other_project', JSON.stringify(s.factory_declared));
+    const misdeclared = git(tree, 'push', 'origin', 'HEAD:main');
+    const stopped = node(root, 'scripts/warden/train.mjs', 'run', '--agent', 'factory');
+    check('the push to main and the train are refused, with the gesture that repairs it', misdeclared.status !== 0 && misdeclared.text.includes('factory declaration is refused') && project.head() === before && stopped.status !== 0 && stopped.text.includes('git config warden.factory'), `${misdeclared.log} ${stopped.log}`);
+    git(root, 'config', 'warden.factory', root);
     const own = git(tree, 'push', '--quiet', 'origin', 'agent-push');
     check('the agent still pushes its own branch', own.status === 0, own.log);
     git(root, 'worktree', 'remove', '--force', tree);

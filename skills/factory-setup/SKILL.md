@@ -20,10 +20,12 @@ Asking for a factory is asking for steps 1 to 3 and 9: do them now, without a fu
 git config warden.factory "<absolute path of the factory tree>"
 ```
 
+- Set it in the clone, never with `--global`: a value from the global or system configuration is refused.
 - The setting is shared by every worktree of the clone.
+- Only a tree of this project is taken: a worktree of the clone, or a separate clone that shares its push slot (step 3). Any other value gives `role: misdeclared`, and then no train runs and no tree pushes to the main branch.
 - From then on, `train.mjs` refuses to run anywhere else.
 - `status.mjs` shows each tree its role: `factory` there, `agent` everywhere else.
-- A separate clone sets the same value in its own config.
+- A separate clone sets the same value in its own config, and the slot of step 3.
 
 ## 3. One slot, one dock
 

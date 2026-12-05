@@ -17,7 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readVersion } from './checks.mjs';
-import { readFactory, readJson, ROOT, run, stationSetting } from './config.mjs';
+import { factoryDeclaration, misdeclaredText, readFactory, readJson, ROOT, run, sameTree } from './config.mjs';
 import { t } from './messages.mjs';
 import { stationSlot } from './verify.mjs';
 
@@ -111,8 +111,9 @@ function show(argv, factory) {
 async function bump(argv, factory) {
   const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
   if (!factory.fixes.includes('version')) throw new Error(t('version.not_allowed'));
-  const factoryTree = stationSetting('factory');
-  if (factoryTree && resolve(factoryTree).toLowerCase() !== ROOT.toLowerCase()) throw new Error(t('release.not_factory', { tree: factoryTree }));
+  const declared = factoryDeclaration();
+  if (declared.refused) throw new Error(misdeclaredText(declared));
+  if (declared.tree && !sameTree(declared.tree, ROOT)) throw new Error(t('release.not_factory', { tree: declared.tree }));
   const slot = stationSlot(factory);
   if (!slot) throw new Error(t('train.no_slot', { work: factory.work_dir }));
   const { remote, main_branch: main } = factory;

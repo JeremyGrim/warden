@@ -120,4 +120,8 @@ test('only the declared factory pushes to the main branch', () => {
   assert.equal(mainPushRefusal({ toMain, factoryTree: written, root: factory, branch: 'main' }), null, 'the factory itself, however its path is written');
   assert.equal(mainPushRefusal({ toMain: null, factoryTree: factory, root: agent, branch: 'main' }), null, 'a push to another branch');
   assert.equal(mainPushRefusal({ toMain, factoryTree: null, root: agent, branch: 'main' }), null, 'no factory declared yet');
+  // A refused declaration opens nothing: not even the tree it names, nor a tree that would be the factory.
+  assert.equal(mainPushRefusal({ toMain, factoryTree: null, refused: 'declaration refused', root: agent, branch: 'main' }), 'declaration refused');
+  assert.equal(mainPushRefusal({ toMain, factoryTree: factory, refused: 'declaration refused', root: factory, branch: 'main' }), 'declaration refused');
+  assert.equal(mainPushRefusal({ toMain: null, factoryTree: null, refused: 'declaration refused', root: agent, branch: 'main' }), null, 'a push to another branch still goes');
 });

@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readFactory, ROOT, stationSetting } from './config.mjs';
+import { factoryDeclaration, misdeclaredText, readFactory, ROOT, stationSetting } from './config.mjs';
 import { readDecisions } from './decision.mjs';
 import { loadConfig } from './disk.mjs';
 import { dockFolder, isRefused, readDock, readHalt, readTrain } from './dock.mjs';
@@ -33,7 +33,8 @@ export function collectStatus({ root = ROOT, agent = null } = {}) {
   const kit = existsSync(join(root, 'scripts', 'warden', 'kit.json')) ? JSON.parse(readFileSync(join(root, 'scripts', 'warden', 'kit.json'), 'utf8')) : null;
   const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
   const mainRoot = commonDir ? dirname(commonDir) : null;
-  const factoryTree = stationSetting('factory', root);
+  const declared = factoryDeclaration(root);
+  const factoryTree = declared.tree;
   const slot = stationSlot(factory, root);
   const dock = slot ? dockFolder(slot, factory) : null;
   const deposits = dock ? readDock(dock) : [];
@@ -49,8 +50,11 @@ export function collectStatus({ root = ROOT, agent = null } = {}) {
     clean: git(['status', '--porcelain', '--untracked-files=no'], root) === '',
     tree: root,
     main_tree: same(mainRoot, root),
-    role: factoryTree ? (same(factoryTree, root) ? 'factory' : 'agent') : 'unset',
+    // `misdeclared`: a value is set, and refused (factoryDeclaration); `factory_refused` says why.
+    role: declared.refused ? 'misdeclared' : factoryTree ? (same(factoryTree, root) ? 'factory' : 'agent') : 'unset',
     factory_tree: factoryTree,
+    factory_declared: declared.declared,
+    factory_refused: declared.refused,
     factory_fixes: factory.fixes,
     slot: slot ? { folder: slot, holder: holder(slot) } : null,
     // A halted train is every agent's business: a red main branch is repaired by a deposit like any other.
@@ -78,6 +82,7 @@ export function formatStatus(s) {
     t('status.hooks', { state: s.hooks_active ? t('status.active') : t('status.inactive') }),
     t('status.rules', { source: s.rules_source ?? t('status.none') }),
     t('status.role', { role: t(`status.role.${s.role}`) }),
+    ...(s.factory_refused ? [`! ${misdeclaredText({ declared: s.factory_declared, refused: s.factory_refused })}`] : []),
     t('status.branch', { branch: s.branch, main: s.main_branch, clean: yes(s.clean) }),
     t('status.slot', { state: !s.slot ? t('status.none') : s.slot.holder ? t('status.held_by', { tree: s.slot.holder.tree, since: s.slot.holder.since }) : t('status.free') }),
     t('status.dock', { ready: s.dock?.ready.length ?? 0, refused: s.dock?.refused.length ?? 0 }),

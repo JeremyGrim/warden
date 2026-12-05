@@ -8,6 +8,8 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { t } from './messages.mjs';
+
 // The kit lives in scripts/warden/ of the project: the root is two folders up.
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -71,6 +73,75 @@ export function stationSetting(key, root = ROOT) {
   const out = spawnSync('git', ['config', '--get', `warden.${key}`], { cwd: root, encoding: 'utf8', windowsHide: true });
   return out.status === 0 ? out.stdout.trim() || null : null;
 }
+
+// The variables that point Git at a repository. A hook started from a linked worktree exports GIT_DIR as an absolute
+// path: a `git` run in another folder would read the pushing tree instead, and a tree of another repository passed for
+// the factory (the end-to-end trial, 5 December 2026). Each folder is read on its own.
+const REPOSITORY_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_NAMESPACE', 'GIT_CEILING_DIRECTORIES'];
+const ownFolder = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPOSITORY_VARIABLES.includes(key)));
+
+const gitLine = (args, cwd) => {
+  const out = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, env: ownFolder() });
+  return out.status === 0 ? out.stdout.trim() || null : null;
+};
+
+// The scopes that are this clone's own configuration: `.git/config`, or a worktree's `config.worktree`.
+const CLONE_SCOPES = ['local', 'worktree'];
+
+// A workstation setting written in this clone's own configuration, never the global or system one.
+function cloneSetting(key, root) {
+  const out = gitLine(['config', '--show-scope', '--get', `warden.${key}`], root);
+  const [scope, ...value] = (out ?? '').split('\t');
+  return CLONE_SCOPES.includes(scope) ? value.join('\t').trim() || null : null;
+}
+
+// The push slot of a tree, read from its clone only: `warden.slot` set in the clone, or the work folder of its main
+// root, as slot.mjs finds it.
+function cloneSlot(tree) {
+  const configured = cloneSetting('slot', tree);
+  if (configured) return configured;
+  const common = gitLine(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
+  if (!common) return null;
+  let factory = FACTORY_DEFAULTS;
+  try {
+    factory = readFactory(tree);
+  } catch {
+    // An unreadable configuration in the other tree: its default work folder still says where its slot would be.
+  }
+  const { slot, work_dir: work } = factory;
+  return existsSync(join(dirname(common), work)) ? join(dirname(common), work, slot.name) : null;
+}
+
+// The factory tree the workstation declares (`git config warden.factory`), taken only when it is the project's own:
+// written in this clone's configuration, an existing folder, the top of a tree, and a tree of the same clone or a
+// separate clone that shares this clone's push slot. A global value, or one naming another repository, was taken as it
+// was (5 December 2026, a question from the Praxis team on Cortex V2): such a value now names no factory, and what only
+// the factory may do is refused in every tree. `declared` is the raw value; `tree` is null unless the declaration holds;
+// `refused` says why it does not: `not_local`, `missing`, `not_a_tree` or `other_project`.
+export function factoryDeclaration(root = ROOT) {
+  const out = gitLine(['config', '--show-scope', '--get', 'warden.factory'], root);
+  const [scope, ...value] = (out ?? '').split('\t');
+  const declared = value.join('\t').trim() || null;
+  if (!declared) return { declared: null, tree: null, refused: null };
+  const path = resolve(root, declared);
+  const refuse = (refused) => ({ declared, tree: null, refused });
+  if (!CLONE_SCOPES.includes(scope)) return refuse('not_local');
+  if (!existsSync(path)) return refuse('missing');
+  const top = gitLine(['rev-parse', '--show-toplevel'], path);
+  if (!top || !sameTree(top, path)) return refuse('not_a_tree');
+  const common = (tree) => gitLine(['rev-parse', '--path-format=absolute', '--git-common-dir'], tree);
+  const [here, there] = [common(root), common(path)];
+  if (here && there && sameTree(here, there)) return { declared, tree: path, refused: null };
+  const [slotHere, slotThere] = [cloneSlot(root), cloneSlot(path)];
+  if (slotHere && slotThere && sameTree(slotHere, slotThere)) return { declared, tree: path, refused: null };
+  return refuse('other_project');
+}
+
+// The legitimate factory tree, or null: none declared, or a declaration refused (factoryDeclaration).
+export const factoryTree = (root = ROOT) => factoryDeclaration(root).tree;
+
+// What a refused declaration says, with the gesture that repairs it.
+export const misdeclaredText = (d) => t('factory.misdeclared', { declared: d.declared, cause: t(`factory.refused.${d.refused}`) });
 
 // A project command as the configuration gives it: an array, program first. `node` is the running Node. On Windows,
 // pnpm, npm or npx are .cmd scripts: they go through the shell, with their arguments quoted.

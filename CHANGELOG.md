@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- **The kit takes as the factory only a tree of the same project.** `warden.factory` was read through every Git configuration and taken as it was: a global value, or one naming a tree of another repository, made that tree the factory (5 December 2026, a question from the Praxis team). The value is now taken only when it is set in the clone, names an existing folder at the top of a Git tree, and that tree is a worktree of the same clone or a separate clone that shares its push slot. One function reads it for the status, the train, a release, a version bump, the disk and the push hook, and the interface follows the same rule. It reads each folder on its own, even from the push hook of a linked worktree, whose absolute `GIT_DIR` would otherwise make any folder look like this clone.
+- **A refused declaration is said, and opens nothing.** `status.mjs` gives `role: misdeclared`, distinct from `unset`, with `factory_declared` (the value) and `factory_refused` (`not_local`, `missing`, `not_a_tree`, `other_project`); `factory_tree` stays null. The train, a release, a version bump and `disk.mjs clean --own` refuse with the cause and the gesture that repairs it, and the push hook refuses a push to the main branch from every tree. The interface shows "factory misdeclared" and raises a case to handle. `unset` still refuses nothing.
+
 ### Fixed
 
 - The install has Git ignore `config/disk.local.json`, the budgets of one workstation: in a project that did not ignore it already, the file, once created, waited to be committed.

@@ -30,6 +30,7 @@ Read `AGENTS.md` in full. It is the only source of rules. `CLAUDE.md` only point
   - `factory`: this tree runs the train. Work as the factory: start the `warden:factory` agent (`claude --agent warden:factory`), or follow `/warden:factory-shift` (in Codex, `$warden:factory-shift`). Never work as an agent in this tree.
   - `agent`: work on a branch of your own, never on the main branch, and dock it when it is ready (`/warden:dock`).
   - `unset`: no factory is declared for this workstation. If the person already said what this session is ("you are the factory", "you are an agent"), act on it: the factory follows the `factory-setup` skill now. Otherwise ask once. Never decide it alone.
+  - `misdeclared`: a factory is declared, and refused: `factory_refused` says why (`not_local`, `missing`, `not_a_tree`, `other_project`). Nothing goes up to the main branch until it is fixed. Say it once, with `factory_declared` and the gesture the status gives; the fix is the person's workstation setting, in the clone. You may still work on a branch of your own and dock it.
 
 ## 4. Deal with what waits for you
 

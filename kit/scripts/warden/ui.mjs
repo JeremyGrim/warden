@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ROOT } from './config.mjs';
+import { factoryTree, misdeclaredText, ROOT } from './config.mjs';
 import { readDecisions } from './decision.mjs';
 import { compareVersions, manifestGaps, MANIFEST } from './kit.mjs';
 import { CATALOGS, resolveLocale, t } from './messages.mjs';
@@ -93,10 +93,11 @@ export function mainRoot(tree) {
 
 // The tree a project is read from: its main root when it carries the kit; otherwise its factory tree, which follows the
 // main branch, while the main root still stands on a commit from before the install. Its identity stays the main root.
+// Only a legitimate factory tree is followed (factoryDeclaration): never a tree of another repository.
 export function kitTree(path) {
   if (existsSync(join(path, 'scripts', 'warden', MANIFEST))) return path;
-  const factory = git(['config', '--get', 'warden.factory'], path);
-  return factory.ok && factory.out && existsSync(join(factory.out, 'scripts', 'warden', MANIFEST)) ? resolve(factory.out) : path;
+  const factory = factoryTree(path);
+  return factory && existsSync(join(factory, 'scripts', 'warden', MANIFEST)) ? resolve(factory) : path;
 }
 
 export function listedProjects(cwd = ROOT) {
@@ -282,6 +283,8 @@ export function casesFor(project, { newestKit = null, newestFrom = 'kit', disk =
     if (d.state === 'open') add(`decision:${d.id}`, 'decision', { since: d.at, source: `.work/decisions/${d.id}.json`, vars: { id: d.id, title: d.title, question: d.question, options: d.options, context: d.context, by: d.by } });
   }
   if (!project.status.hooks_active) add('hooks', 'hooks_off', { since: null, source: 'status.mjs --json', vars: {} });
+  // A refused factory declaration stops the train and every push to the main branch: the person fixes it in the clone.
+  if (project.status.factory_refused) add(`factory:${project.status.factory_declared}`, 'factory_misdeclared', { since: null, source: 'status.mjs --json', vars: { declared: project.status.factory_declared, refused: project.status.factory_refused } });
   return cases;
 }
 
@@ -290,6 +293,8 @@ export function gestureCommand(gesture, args, project, { kitSource = null } = {}
   const factory = project.status?.factory_tree ?? null;
   const kit = (script, ...rest) => ({ program: process.execPath, args: [join('scripts', 'warden', script), ...rest], show: `node scripts/warden/${script} ${rest.join(' ')}`.trim() });
   const inFactory = (command) => {
+    const status = project.status ?? {};
+    if (status.factory_refused) throw new Error(misdeclaredText({ declared: status.factory_declared, refused: status.factory_refused }));
     if (!factory || !existsSync(factory)) throw new Error(t('ui_server.no_factory'));
     return { ...command, cwd: factory };
   };

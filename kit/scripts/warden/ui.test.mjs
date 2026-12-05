@@ -73,6 +73,10 @@ test('only what is the person\'s waits for them', () => {
   const off = casesFor(project({ status: { hooks_active: false, dock: { halt: null } }, state: { cases: { hooks: { state: 'done' } }, published: {} } }));
   assert.deepEqual(off.map((c) => [c.kind, c.state]), [['hooks_off', 'done']], 'marked seen, it stays while its cause holds');
   assert.deepEqual(casesFor({ ok: false }), []);
+  // A refused factory declaration is the person's to fix in the clone; its gestures say why they do not run.
+  const refused = project({ status: { hooks_active: true, factory_tree: null, factory_declared: '/elsewhere', factory_refused: 'other_project', dock: { halt: null } } });
+  assert.deepEqual(casesFor(refused).map((c) => [c.kind, c.vars.declared, c.vars.refused]), [['factory_misdeclared', '/elsewhere', 'other_project']]);
+  assert.throws(() => gestureCommand('train.dry_run', {}, refused), /factory declaration is refused, warden\.factory = \/elsewhere/);
 });
 
 test('the newest version seen on the workstation is a kit\'s or the plugin\'s, the plugin first at equal versions', () => {
@@ -273,9 +277,18 @@ test('a project whose main root predates the install is read from its factory tr
     writeFileSync(join(dir, 'scripts', 'warden', 'kit.json'), '{"name":"warden","version":"0.4.11"}');
   };
   mkdirSync(root);
-  spawnSync('git', ['init', '--quiet', '-b', 'main'], { cwd: root });
+  const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  git('init', '--quiet', '-b', 'main');
+  git('-c', 'user.name=trial', '-c', 'user.email=trial@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'first');
   assert.equal(kitTree(root), root, 'no kit anywhere: the main root, which says it');
-  spawnSync('git', ['config', 'warden.factory', factory], { cwd: root });
+  // A tree of another repository carrying a kit is never followed (factoryDeclaration).
+  const foreign = join(tray, 'foreign');
+  kit(foreign);
+  spawnSync('git', ['init', '--quiet', '-b', 'main'], { cwd: foreign });
+  git('config', 'warden.factory', foreign);
+  assert.equal(kitTree(root), root, 'another repository is not the factory');
+  git('worktree', 'add', '--quiet', '--detach', factory);
+  git('config', 'warden.factory', factory);
   assert.equal(kitTree(root), root, 'a factory tree with no kit is not read either');
   kit(factory);
   assert.equal(kitTree(root), factory);

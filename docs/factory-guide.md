@@ -27,7 +27,7 @@ To try the plugin from a local clone without installing it: `claude --plugin-dir
 ## Set it up once
 
 1. **Its own tree**: a dedicated worktree (`git worktree add <path> origin/main --detach`) or a separate clone. Never an agent's tree.
-2. **Declare it**: `git config warden.factory "<absolute path>"`. The train then refuses to run in any other tree, the push hook refuses a push to the main branch from any other tree, and `status.mjs` shows each tree its role.
+2. **Declare it**: `git config warden.factory "<absolute path>"`, in the clone, never `--global`. The train then refuses to run in any other tree, the push hook refuses a push to the main branch from any other tree, and `status.mjs` shows each tree its role. Only a tree of this project is taken: a worktree of the clone, or a separate clone that shares its push slot. Any other value is refused (`role: misdeclared`, see [Troubleshooting](troubleshooting.md)), and then nothing goes up to the main branch until it is fixed.
 3. **One slot, one dock**: every worktree of the clone shares `.work/push-slot` and `.work/train-ready/`. A separate clone sets `git config warden.slot "<main root>/.work/push-slot"`.
 4. **Build cache, CPU and memory budget**: see [Build cache](build-cache.md).
 5. **Budgets**: the defaults of `config/disk.json` and `config/factory.json` come from one workstation; size them (see [Configuration](configuration.md)).
