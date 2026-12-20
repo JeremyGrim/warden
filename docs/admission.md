@@ -14,7 +14,7 @@ In `config/factory.json`:
 
 | Key | Meaning |
 |---|---|
-| `command` | An array, program first, as `train.install` and `train.build`. `node` is the running Node. On Windows, a program without an extension is looked for with `PATHEXT` and goes through the shell |
+| `command` | An array, program first, as `train.install` and `train.build`, run in the factory tree. The file is committed: name a program on the `PATH` or a path relative to the project, never a path of one workstation (the rules refuse it as a machine path). `node` is the running Node. On Windows, a program without an extension is looked for with `PATHEXT` and goes through the shell |
 | `timeout_seconds` | How long one answer may take, an integer of at least 1 (30). Past it, the command and what it started are stopped |
 
 `change.mjs check config/factory.json` checks the shape before the change is deposited.

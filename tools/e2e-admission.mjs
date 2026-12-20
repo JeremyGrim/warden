@@ -23,9 +23,10 @@ const PROGRAM = [
 
 export async function admissionTrial(project) {
   const { root } = project;
-  const program = join(TRAY, 'admission.mjs');
-  const calls = join(TRAY, 'admission-calls.jsonl');
-  const answers = join(TRAY, 'admission-answers.json');
+  // In the work folder, ignored by Git: a committed configuration names no path of the workstation (the secret rule).
+  const program = join(root, '.work', 'admission.mjs');
+  const calls = join(root, '.work', 'admission-calls.jsonl');
+  const answers = join(root, '.work', 'admission-answers.json');
   const asked = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const answer = (map) => writeFileSync(answers, JSON.stringify(map));
   const dock = join(root, '.work', 'train-ready');
@@ -39,7 +40,11 @@ export async function admissionTrial(project) {
       'kit.txt': { code: 1, out: 'not a kit update\n' },
     });
     const factory = JSON.parse(readFileSync(join(root, 'config/factory.json'), 'utf8'));
-    factory.train.admission = { command: ['node', program, calls, answers], timeout_seconds: 20 };
+    // The steps before leave the project blocking what was not verified, with no advisory database, and a deposit
+    // waiting on that halt: this scenario starts from a train that can go up.
+    factory.verify.when_missing = 'record';
+    for (const file of ['agent-i.txt', 'agent-i.admission.json', '_halt.json']) rmSync(join(dock, file), { force: true });
+    factory.train.admission = { command: ['node', '.work/admission.mjs', '.work/admission-calls.jsonl', '.work/admission-answers.json'], timeout_seconds: 20 };
     writeFileSync(join(root, 'config/factory.json'), `${JSON.stringify(factory, null, 2)}\n`);
     const checked = node(root, 'scripts/warden/change.mjs', 'check', 'config/factory.json', '--from', join(root, 'config/factory.json'));
     check('the admission key passes the configuration schema', checked.status === 0 && !checked.text.includes('train.admission'), checked.log);
