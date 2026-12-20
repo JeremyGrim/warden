@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { factoryDeclaration, misdeclaredText, readFactory, ROOT, stationSetting } from './config.mjs';
 import { readDecisions } from './decision.mjs';
 import { loadConfig } from './disk.mjs';
-import { dockFolder, isRefused, readDock, readHalt, readTrain } from './dock.mjs';
+import { admissionHeld, dockFolder, isRefused, readDock, readHalt, readTrain } from './dock.mjs';
 import { historyPath, readHistory, summarize } from './history.mjs';
 import { resolveLocale, t } from './messages.mjs';
 import { holder } from './slot.mjs';
@@ -38,6 +38,8 @@ export function collectStatus({ root = ROOT, agent = null } = {}) {
   const slot = stationSlot(factory, root);
   const dock = slot ? dockFolder(slot, factory) : null;
   const deposits = dock ? readDock(dock) : [];
+  // What the admission said shows only while one is configured (admission.mjs).
+  const brief = briefOf(Boolean(factory.train.admission));
   const mine = agent ? deposits.filter((d) => d.name.replace(/\.txt$/, '') === agent || d.name.startsWith(`${agent}-`)) : [];
   return {
     kit: kit ? { name: kit.name, version: kit.version } : null,
@@ -69,10 +71,16 @@ export function collectStatus({ root = ROOT, agent = null } = {}) {
 
 const countDecisions = (list) => ({ open: list.filter((d) => d.state === 'open').length, answered: list.filter((d) => d.state === 'answered').length });
 
-// `refusal`: the structured refusal while it holds; `refused`: its one-line summary.
-const brief = (d) => {
+// `refusal`: the structured refusal while it holds; `refused`: its one-line summary. `admission`: what the admission
+// said at the latest train when it did not admit the deposit's commit (`state` refused or waiting, `cause`, `detail`,
+// `at`); it refuses nothing beyond that train.
+const briefOf = (asks) => (d) => {
   const holds = isRefused(d);
-  return { name: d.name, branch: d.branch, tree: d.tree, commit: d.commit, tasks: d.tasks, refused: holds ? d.refused ?? d.refusal?.first_error ?? null : null, refusal: holds ? d.refusal : null };
+  const held = asks ? admissionHeld(d) : null;
+  return {
+    name: d.name, branch: d.branch, tree: d.tree, commit: d.commit, tasks: d.tasks, refused: holds ? d.refused ?? d.refusal?.first_error ?? null : null, refusal: holds ? d.refusal : null,
+    admission: held ? { state: held.state, cause: held.cause ?? null, detail: held.detail ?? null, commit: held.commit, at: held.at, log: held.log ?? null } : null,
+  };
 };
 
 export function formatStatus(s) {
@@ -90,7 +98,8 @@ export function formatStatus(s) {
   if (s.dock?.halt) lines.push(`! ${t('status.halt', { cls: s.dock.halt.class, since: s.dock.halt.at, cause: s.dock.halt.cause })}`);
   if (s.decisions && (s.decisions.open || s.decisions.answered)) lines.push(t('status.decisions', s.decisions));
   for (const d of s.mine) {
-    const why = d.refusal ? t('status.refusal', { cls: d.refusal.class, next: d.refusal.next, cause: d.refused ?? d.refusal.first_error }) : d.refused ? t('status.refused', { cause: d.refused }) : '';
+    const admission = d.admission ? t(`status.admission_${d.admission.state}`, { cause: d.admission.cause, detail: d.admission.detail }) : '';
+    const why = d.refusal ? t('status.refusal', { cls: d.refusal.class, next: d.refusal.next, cause: d.refused ?? d.refusal.first_error }) : d.refused ? t('status.refused', { cause: d.refused }) : admission;
     lines.push(`  ${d.name}: ${d.branch}${why ? ` — ${why}` : ''}`);
   }
   lines.push(t('status.tasks', { state: s.task_tool ? t('status.set') : t('status.unset') }));

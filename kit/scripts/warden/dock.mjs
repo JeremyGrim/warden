@@ -4,6 +4,8 @@
 //   <session>.txt            a deposit, written by its author
 //   <session>.refusal.json   why the train set it aside, written by the train; it holds while the deposit names the
 //                            refused commit
+//   <session>.admission.json what the project's admission said of it at the latest train (admission.mjs); it refuses
+//                            nothing beyond that train
 //   _halt.json               why the train halted without blaming anyone, and what it waits for
 //   taken/                   the deposits that went up
 
@@ -16,6 +18,7 @@ export const HALT = '_halt.json';
 export const TRAIN = '_train.json';
 export const dockFolder = (slot, factory) => join(dirname(slot), factory.train.dock);
 export const refusalPath = (dock, name) => join(dock, name.replace(/\.txt$/, '.refusal.json'));
+export const admissionPath = (dock, name) => join(dock, name.replace(/\.txt$/, '.admission.json'));
 
 function readJsonFile(path) {
   try {
@@ -25,12 +28,13 @@ function readJsonFile(path) {
   }
 }
 
-// A deposit: `key = value` lines. The docking moment `dd/mm hh:mm` takes the year that puts it closest to now (a deposit
+// A deposit: `key = value` lines, all kept in `fields` (keys in lower case), those the kit does not read included: the
+// project's admission receives them (`praxis_work`). The docking moment `dd/mm hh:mm` takes the year that puts it closest to now (a deposit
 // of 31 December read on 1 January stays first); with no moment, the file date.
 export function readDeposit(name, text, fileDate = 0, now = Date.now()) {
   const fields = {};
   for (const line of text.split(/\r?\n/)) {
-    const found = /^\s*([a-z]+)\s*=\s*(.*?)\s*$/i.exec(line);
+    const found = /^\s*([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$/i.exec(line);
     if (found) fields[found[1].toLowerCase()] = found[2];
   }
   const when = /^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})$/.exec(fields.docked ?? '');
@@ -50,7 +54,9 @@ export function readDeposit(name, text, fileDate = 0, now = Date.now()) {
     priority: /^-?\d+$/.test(fields.priority ?? '') ? Number(fields.priority) : null,
     refused: fields.refused ?? null,
     refusal: null,
+    admission: null,
     moment,
+    fields,
   };
 }
 
@@ -73,12 +79,13 @@ export function readyDeposits(deposits) {
     .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)) || a.moment - b.moment || a.name.localeCompare(b.name));
 }
 
-// The dock as it is: every deposit, with its refusal when it has one. Deposits that went up live in `taken/`.
+// The dock as it is: every deposit, with its refusal and its admission when it has them. Deposits that went up live in `taken/`.
 export function readDock(dock) {
   const files = existsSync(dock) ? readdirSync(dock).filter((f) => f.endsWith('.txt')) : [];
   return files.map((f) => ({
     ...readDeposit(f, readFileSync(join(dock, f), 'utf8'), statSync(join(dock, f)).mtimeMs),
     refusal: readJsonFile(refusalPath(dock, f)),
+    admission: readJsonFile(admissionPath(dock, f)),
   }));
 }
 
@@ -90,6 +97,21 @@ export function writeRefusal(dock, name, record, line) {
 
 export function clearRefusal(dock, name) {
   rmSync(refusalPath(dock, name), { force: true });
+}
+
+// What the admission said of a deposit, as the status and the interface show it: a refusal or a wait for the commit the
+// deposit names now (any commit, when it names none). An answer about another commit says nothing of this one.
+export function admissionHeld(deposit) {
+  const a = deposit.admission;
+  if (!a || (a.state !== 'refused' && a.state !== 'waiting')) return null;
+  return !deposit.commit || sameCommit(a.commit, deposit.commit) ? a : null;
+}
+
+// A deposit the admission held less than `retry_minutes` ago: `watch` does not leave for it alone, so the project is
+// asked again at the next train, not at every minute.
+export function admissionRests(deposit, { now = Date.now(), retryMinutes }) {
+  const held = admissionHeld(deposit);
+  return Boolean(held) && now - Date.parse(held.at) < retryMinutes * 60000;
 }
 
 // The dock as a halt saw it: each ready deposit with its commit. A new deposit, or a new commit, is a change.

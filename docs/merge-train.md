@@ -27,7 +27,7 @@ scenario = <journey scenario, when the change shows on screen>
 priority = <number, only on the person's word>
 ```
 
-Two pending deposits at most per agent. The train takes exactly the docked `commit`: commits added after docking were neither checked nor declared by the author. A deposit with no `commit` takes the branch tip, and the train says so.
+Two pending deposits at most per agent. The train takes exactly the docked `commit`: commits added after docking were neither checked nor declared by the author. A deposit with no `commit` takes the branch tip, and the train says so. Any other `key = value` line is kept, and given to the project's admission when it has one ([admission.md](admission.md)).
 
 ## Classes
 
@@ -58,19 +58,20 @@ A project adds its own incident patterns with `verify.transient_patterns`.
 2. **Budget**: below `train.min_free_memory_gib` of memory free to commit, the train halts. Otherwise it takes every core, bounded by the memory (`train.memory_per_job_gib` per job, `CARGO_BUILD_JOBS`), turns incremental compilation off (`CARGO_INCREMENTAL=0`), and takes the CPU priority (`priority.mjs`).
 3. **Read the dock**: complete deposits that are not refused. Those with a `priority` come first, the lowest number first, then the docking order. When the train is halted on a red main branch, and neither the main branch nor the dock changed, it does not leave.
 4. **Locate**: each branch is fetched from its tree. When the tree no longer exists, the local branch of the same name is taken, and the train says so. A deposit that cannot be read is set aside alone; the train goes on with the others.
-5. **Stack**: each docked commit is cherry-picked onto the main branch. Commits already taken are skipped (`git cherry`). At most `train.max_batch` branches (4) go in one batch; the others wait. A branch the factory takes with `--with` is always taken, outside that count.
+5. **Admission**, when the project declares one (`train.admission`, see [admission.md](admission.md)): its command is asked once per located deposit. A deposit it refuses stays out of this train, with its cause, and is asked again at the next one; one it does not answer waits, refused by nobody. Neither gets a refusal file. The factory's own branch is never asked, nor a configuration change or a kit update recognised by its content.
+6. **Stack**: each docked commit is cherry-picked onto the main branch. Commits already taken are skipped (`git cherry`). At most `train.max_batch` branches (4) go in one batch; the others wait. A branch the factory takes with `--with` is always taken, outside that count.
    - A branch that conflicts with the main branch is set aside, never resolved.
    - A branch that only conflicts with another branch of the batch waits. If that other branch goes up, the first one conflicts with the new main branch and is set aside then; otherwise it waits for the next train, with no refusal.
-6. **Advisories on the main branch alone**: `verify.mjs advisories`. When they fail there, each trial checks them first: only a batch that repairs them goes up, and no branch is blamed for them.
-7. **Trial**, always in this order:
+7. **Advisories on the main branch alone**: `verify.mjs advisories`. When they fail there, each trial checks them first: only a batch that repairs them goes up, and no branch is blamed for them.
+8. **Trial**, always in this order:
    1. start again from the main branch (`checkout -f`);
    2. install the dependencies, when the lockfile changed;
    3. run the rules and the script guards (`guards.mjs`);
    4. verify the changed files (`verify.mjs files`);
    5. build once (`train.build`).
-8. **Search by halves**: when the trial fails, the culprit is found by halves, and what already passed is not verified again. With one culprit in a batch of four, it takes three trials when the culprit came last, five when it came first.
-9. **The main branch alone**: when every branch failed, or when an incident survived its replay, the main branch alone goes through the same checks, on the same files. When it fails too, the fault is not in the branches: the train halts and refuses nobody.
-10. **Push**:
+9. **Search by halves**: when the trial fails, the culprit is found by halves, and what already passed is not verified again. With one culprit in a batch of four, it takes three trials when the culprit came last, five when it came first.
+10. **The main branch alone**: when every branch failed, or when an incident survived its replay, the main branch alone goes through the same checks, on the same files. When it fails too, the fault is not in the branches: the train halts and refuses nobody.
+11. **Push**:
     - the commit is marked verified, so the hook does not verify it again;
     - deposits that went up move to `taken/`, with the commit taken and where it went;
     - each task gets a note; a check that was not run is named in it;
@@ -78,7 +79,7 @@ A project adds its own incident patterns with `verify.transient_patterns`.
 
 Each train writes its whole output to `.work/train-logs/<date>.log`, and one line to the history.
 
-`--dry-run` stacks and says what would go up, verifying and pushing nothing.
+`--dry-run` stacks and says what would go up, verifying and pushing nothing. It asks the admission, and keeps none of its answers.
 
 ![Four trials isolate one culprit in a batch of four; the three sound branches go up.](images/08-search-by-halves.png)
 
@@ -107,14 +108,14 @@ The same halt again, with the same class, reason and step, keeps the moment it b
 | `transient`, memory | the memory free to commit is back above the minimum |
 | `transient`, another incident; `incomplete` | `train.retry_minutes` passed since the latest train (10), or the dock changed |
 
-`watch` returns as soon as a train is worth leaving, checking once a minute. Past `train.halt_notice_minutes` (30) since the halt began, it returns once with exit code 75 and the cause, so that whoever can act hears it: the person for the memory or a missing tool, the agents for a red main branch. A train that completes lifts the halt.
+`watch` returns as soon as a train is worth leaving, checking once a minute. A deposit the admission held less than `train.retry_minutes` ago, on the same commit, does not make it leave by itself. Past `train.halt_notice_minutes` (30) since the halt began, it returns once with exit code 75 and the cause, so that whoever can act hears it: the person for the memory or a missing tool, the agents for a red main branch. A train that completes lifts the halt.
 
 ## What a train leaves
 
 - **While it runs**, `.work/train-ready/_train.json`: its batch, its trial, its step, rewritten at each step and removed at its end. A file whose process is gone is an interrupted train; the next one recovers it.
 - **When it ends**, a line in `.work/warden-history.jsonl`:
   - its base, batch and trials, and the time of each step;
-  - what went up and after how long; what was set aside, with its class; what waits for a neighbour (`pending`);
+  - what went up and after how long; what was set aside, with its class; what waits for a neighbour (`pending`); what the admission did not admit (`admission`);
   - the halt, how the train ended (`outcome`: `done`, `halted` or `stopped` by an error), what was not run, and its log.
 
 ## Scenarios

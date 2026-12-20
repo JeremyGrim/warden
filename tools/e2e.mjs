@@ -4,7 +4,8 @@
 // its return on a new commit, an incident of the workstation replayed, a red main branch that blames no branch and
 // lifts with its repair, a check that could not run and is said once when it persists, a patch version bump, a release, an interrupted train recovered, the history, the
 // factory role, a factory declared in another repository refused, and the status an agent reads when it joins, and the interface: its reading, a decision answered, one tree
-// cleaned, a configuration change deposited and taken up, the plugin version. Nothing is simulated: real repositories, real hooks,
+// cleaned, a configuration change deposited and taken up, the plugin version, the project's admission of each deposit
+// (e2e-admission.mjs). Nothing is simulated: real repositories, real hooks,
 // Cargo and pnpm. The projects live in a temporary folder removed at the end;
 // the report stays.
 //
@@ -15,166 +16,11 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PLUGIN = JSON.parse(readFileSync(join(REPO, '.claude-plugin', 'plugin.json'), 'utf8'));
-const argv = process.argv.slice(2);
-const OUTPUT = resolve(argv.includes('--output') ? argv[argv.indexOf('--output') + 1] : mkdtempSync(join(tmpdir(), 'warden-e2e-')));
-const TRAY = mkdtempSync(join(tmpdir(), 'warden-e2e-projects-'));
-const { NODE_TEST_CONTEXT, ...BASE_ENV } = process.env;
-void NODE_TEST_CONTEXT;
-// The workstation list the install and the session hook write (warden.projects) goes to a throwaway global
-// configuration, which reads the real one through an include: the trial never lists its projects on the workstation.
-const WORKSTATION = join(TRAY, 'gitconfig-workstation');
-const REAL_GLOBAL = BASE_ENV.GIT_CONFIG_GLOBAL || join(homedir(), '.gitconfig');
-writeFileSync(WORKSTATION, existsSync(REAL_GLOBAL) ? `[include]\n\tpath = ${REAL_GLOBAL.replaceAll('\\', '/')}\n` : '');
-const ENV = { ...BASE_ENV, WARDEN_LOCALE: 'en', GIT_CONFIG_GLOBAL: WORKSTATION, WARDEN_TEST_GLOBAL: WORKSTATION };
-mkdirSync(join(OUTPUT, 'logs'), { recursive: true });
-
-const checks = [];
-let count = 0;
-let currentStep = '';
-
-// `timeout`, in milliseconds, for a command that waits by design (`watch`): a trial never hangs on it.
-function run(program, args, cwd, timeout = undefined) {
-  const shell = process.platform === 'win32' && ['pnpm', 'npm'].includes(program);
-  const line = shell ? [program, ...args].join(' ') : program;
-  const r = spawnSync(line, shell ? [] : args, { cwd, encoding: 'utf8', env: ENV, shell, windowsHide: true, maxBuffer: 1 << 28, timeout });
-  count += 1;
-  const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-  const log = `logs/${String(count).padStart(3, '0')}.txt`;
-  writeFileSync(join(OUTPUT, log), `$ ${program} ${args.join(' ')}\n(in ${cwd})\n\n${text}\nexit: ${r.status}\n`);
-  return { status: r.status, text, log };
-}
-
-const git = (cwd, ...args) => run('git', args, cwd);
-const node = (cwd, ...args) => run(process.execPath, args, cwd);
-
-function check(name, ok, detail = '') {
-  checks.push({ step: currentStep, check: name, ok: Boolean(ok), detail });
-  console.log(`${ok ? '✔' : '✖'} [${currentStep}] ${name}${detail ? ` — ${detail}` : ''}`);
-}
-
-async function step(name, body) {
-  currentStep = name;
-  try {
-    await body();
-  } catch (error) {
-    check('the step runs to the end', false, error.message);
-  }
-}
-
-// `null` removes the file.
-function write(root, files) {
-  for (const [path, content] of Object.entries(files)) {
-    if (content === null) {
-      rmSync(join(root, path), { force: true });
-      continue;
-    }
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), content);
-  }
-}
-
-const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
-const history = (root) => JSON.parse(node(root, 'scripts/warden/status.mjs', '--history', '--json').text);
-
-// The main branch as the remote holds it, in the tree, before a change pushed from there.
-function upToDate(root) {
-  git(root, 'fetch', '--quiet', 'origin');
-  git(root, 'reset', '--quiet', '--hard', 'origin/main');
-}
-
-// The slot is given back when the remote carries the commit: wait for it before the next push.
-async function slotReleased(root) {
-  const slot = join(root, '.work', 'push-slot');
-  for (let n = 0; n < 60 && existsSync(slot); n += 1) await new Promise((done) => setTimeout(done, 500));
-  return !existsSync(slot);
-}
-
-function newRepo(name, files) {
-  const root = join(TRAY, name);
-  const remote = join(TRAY, `${name}.git`);
-  mkdirSync(root);
-  run('git', ['init', '--quiet', '--bare', '-b', 'main', remote], TRAY);
-  git(root, 'init', '--quiet', '-b', 'main');
-  for (const [key, value] of [['user.name', 'e2e'], ['user.email', 'e2e@example.test'], ['commit.gpgsign', 'false']]) git(root, 'config', key, value);
-  git(root, 'remote', 'add', 'origin', remote);
-  write(root, files);
-  return { root, remote, head: () => run('git', ['--git-dir', remote, 'rev-parse', 'refs/heads/main'], TRAY).text.trim() };
-}
-
-const listedOnWorkstation = (root) => run('git', ['config', '--global', '--get-all', 'warden.projects'], TRAY).text.split(/\r?\n/)
-  .some((p) => p.trim() && resolve(p.trim()).toLowerCase() === resolve(root).toLowerCase());
-
-// The project as it was before the kit: committed and pushed without hooks, then the kit installed and committed.
-async function installKit(project, adapt) {
-  const { root } = project;
-  git(root, 'add', '-A');
-  git(root, 'commit', '--quiet', '-m', 'The project, before the rules');
-  git(root, 'push', '--quiet', 'origin', 'main');
-  // Through the command npx runs (tools/cli.mjs), as whoever installs without the plugin.
-  const install = node(root, join(REPO, 'tools', 'cli.mjs'), 'setup', root);
-  check('warden setup installs the kit', install.status === 0, install.log);
-  check('the install lists the project on the workstation, by its main root, and says it', listedOnWorkstation(root) && /listed on this workstation/.test(install.text), install.log);
-  check('the kit and its models are installed', ['scripts/warden/kit.json', 'config/rules.json', 'config/factory.json', '.githooks/pre-push', 'AGENTS.md'].every((c) => existsSync(join(root, c))));
-  adapt?.(root);
-  const rules = node(root, 'scripts/warden/rules.mjs');
-  check('the installed project respects its rules', rules.status === 0, rules.log);
-  git(root, 'add', 'scripts/warden', '.githooks', 'config', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.gitattributes');
-  const commit = git(root, 'commit', '--quiet', '-m', 'The repository rules');
-  check('the kit commit passes the hook', commit.status === 0, commit.log);
-  const push = git(root, 'push', 'origin', 'main');
-  check('the kit push passes the hook and arrives', push.status === 0 && project.head() === git(root, 'rev-parse', 'HEAD').text.trim(), push.log);
-  check('the slot is given back', await slotReleased(root));
-}
-
-function refusedCommit(root, path, content, rule) {
-  write(root, { [path]: content });
-  git(root, 'add', path);
-  const r = git(root, 'commit', '--quiet', '-m', 'refused');
-  check(`a commit is refused: ${rule}`, r.status !== 0 && r.text.includes(`[${rule}] ${path}`), r.log);
-  git(root, 'reset', '--quiet', 'HEAD', '--', path);
-  rmSync(join(root, path), { force: true });
-}
-
-async function push(project, message, expected) {
-  const { root } = project;
-  git(root, 'commit', '--quiet', '-am', message);
-  const r = git(root, 'push', 'origin', 'main');
-  const arrived = project.head() === git(root, 'rev-parse', 'HEAD').text.trim();
-  return { ...r, arrived, released: await slotReleased(root), expected: expected.every((m) => r.text.includes(m)) };
-}
-
-// The train: agent trees, each with a branch and its deposit at the dock; the factory runs from the root.
-async function train(project, branches) {
-  const { root } = project;
-  git(root, 'fetch', '--quiet', 'origin');
-  const dock = join(root, '.work', 'train-ready');
-  mkdirSync(dock, { recursive: true });
-  const trees = {};
-  for (const { name, files, message } of branches) {
-    const tree = join(TRAY, `${root.split(/[\\/]/).pop()}-${name}`);
-    trees[name] = tree;
-    git(root, 'worktree', 'add', '--quiet', '-b', name, tree, 'origin/main');
-    write(tree, files);
-    git(tree, 'add', '-A');
-    const c = git(tree, 'commit', '--quiet', '-m', message);
-    check(`branch ${name} commits in its tree`, c.status === 0, c.log);
-    const d = new Date();
-    const commit = git(tree, 'rev-parse', 'HEAD').text.trim();
-    writeFileSync(join(dock, `${name}.txt`), `tree = ${tree}\nbranch = ${name}\ncommit = ${commit}\ntasks = ${name.toUpperCase()}\ndocked = ${d.getDate()}/${d.getMonth() + 1} ${d.toTimeString().slice(0, 5)}\n`);
-  }
-  const before = project.head();
-  const r = node(root, 'scripts/warden/train.mjs', 'run', '--agent', 'factory');
-  const after = project.head();
-  const up = run('git', ['--git-dir', project.remote, 'log', '--format=%s', `${before}..${after}`], TRAY).text.split('\n').filter(Boolean);
-  return { ...r, up, dock, trees, released: await slotReleased(root) };
-}
+import { argv, check, checks, ENV, git, history, installKit, listedOnWorkstation, newRepo, node, OUTPUT, PLUGIN, push, readJson, refusedCommit, REPO, report, run, setStep, slotReleased, step, train, TRAY, upToDate, write } from './e2e-harness.mjs';
+import { admissionTrial } from './e2e-admission.mjs';
 
 const RUST_LIB = (extra = '') => `pub fn double(x: i64) -> i64 {\n    x * 2\n}\n${extra}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn double() {\n        assert_eq!(super::double(2), 4);\n    }\n}\n`;
 
@@ -517,7 +363,7 @@ async function nodeOnly() {
       check('a release marked published on the person\'s word no longer waits', !after.cases.some((c) => c.id === release.id));
       const run_ = (path, gesture, args = {}) => json(`/api/run?path=${encodeURIComponent(path)}`, { method: 'POST', body: { gesture, args } });
 
-      currentStep = 'B. The person answers a decision of the factory from the interface';
+      setStep('B. The person answers a decision of the factory from the interface');
       const raised = node(root, 'scripts/warden/decision.mjs', 'raise', '--title', 'Keep the third function?', '--question', 'It waits behind a check that cannot run.', '--option', 'Keep it', '--option', 'Drop it', '--context', last.log);
       const id = /Decision (\S+) raised/.exec(raised.text)?.[1];
       const asked = (await json('/api/projects')).cases.find((c) => c.kind === 'decision' && c.vars.id === id);
@@ -529,7 +375,7 @@ async function nodeOnly() {
       const late = await run_(root, 'decision.answer', { id, choice: 1 });
       check('once the factory acted and closed it, the answer stays as it was', closed.status === 0 && late.code !== 0 && /closed/.test(late.output), `${closed.log} ${JSON.stringify(late)}`);
 
-      currentStep = 'B. The person cleans one tree alone from the interface';
+      setStep('B. The person cleans one tree alone from the interface');
       const agentTree = join(TRAY, 'node-only-agent-d');
       write(agentTree, { 'node_modules/.cache/old.bin': 'x'.repeat(1024) });
       write(root, { 'node_modules/.cache/mine.bin': 'mine' });
@@ -542,7 +388,7 @@ async function nodeOnly() {
       git(root, 'config', '--unset', 'warden.factory');
       check('a folder that is no tree of the clone, and the factory tree, are refused', notTree.code !== 0 && /not a tree of this clone/.test(notTree.output) && factoryTree.code !== 0 && /factory tree/.test(factoryTree.output), `${notTree.output} ${factoryTree.output}`);
 
-      currentStep = 'B. The person changes the configuration from the interface, and the train takes it up';
+      setStep('B. The person changes the configuration from the interface, and the train takes it up');
       const rust = join(TRAY, 'rust-node');
       const disk = JSON.parse(readFileSync(join(rust, 'config', 'disk.json'), 'utf8'));
       const wrong = await json(`/api/check?path=${encodeURIComponent(rust)}`, { method: 'POST', body: { file: 'config/disk.json', content: JSON.stringify({ ...disk, max_worktrees: -1, max_trees: 3 }) } });
@@ -559,7 +405,7 @@ async function nodeOnly() {
       check('the train takes it up through its checks, like any change', taken.status === 0 && onMain.max_worktrees === 3 && !existsSync(dockFile), taken.log);
       await slotReleased(rust);
 
-      currentStep = 'B. The person sees in the health view the files off the rules';
+      setStep('B. The person sees in the health view the files off the rules');
       write(root, { 'src/long.mjs': 'export const x = 1;\n'.repeat(701), 'src/near.mjs': 'export const y = 1;\n'.repeat(660) });
       const rules = await json(`/api/rules?path=${here}`);
       const named = (items, path) => (items ?? []).some((f) => f.rule === 'lines' && f.path === path && /\d+/.test(f.message));
@@ -569,7 +415,7 @@ async function nodeOnly() {
       const clean = await json(`/api/rules?path=${here}`);
       check('once the files are split or gone, they are no longer named', clean?.files > 0 && !named(clean.findings, 'src/long.mjs') && !named(clean.warnings, 'src/near.mjs'), JSON.stringify(clean));
 
-      currentStep = 'B. The plugin version is seen by the interface';
+      setStep('B. The plugin version is seen by the interface');
       const hook = spawnSync(process.execPath, [join(REPO, 'hooks', 'session-start.mjs')], { input: JSON.stringify({ cwd: root, source: 'resume' }), encoding: 'utf8', env: ENV, windowsHide: true });
       const record = readJson(join(root, '.git', 'warden-plugin.json'));
       const seen = (await json('/api/projects')).projects.find((p) => p.here);
@@ -587,7 +433,7 @@ async function nodeOnly() {
       const behind = offered.cases.find((c) => c.kind === 'kit_behind' && c.project === seen.path);
       check('a kit behind the plugin waits for the person, said as such', behind?.vars.from === 'plugin' && behind.vars.newest === '9.9.9', JSON.stringify(behind));
 
-      currentStep = 'B. The person updates a kit with one click, and the train takes it up';
+      setStep('B. The person updates a kit with one click, and the train takes it up');
       check('the page offers the update from the newest kit that can install itself', offered.update_kit?.version === '9.9.9' && offered.update_kit.from === 'plugin', JSON.stringify(offered.update_kit));
       const rustNode = join(TRAY, 'rust-node');
       const kitOnMain = () => JSON.parse(run('git', ['--git-dir', join(TRAY, 'rust-node.git'), 'show', 'main:scripts/warden/kit.json'], TRAY).text || '{}').version;
@@ -628,24 +474,7 @@ async function nodeOnly() {
     check('only the latest release is kept', kept.join(',') === 'v0.1.0-clone' && r.text.includes('Older releases removed'), kept.join(', '));
     git(root, 'config', '--unset', 'warden.releaseDir');
   });
-}
-
-function report() {
-  const failures = checks.filter((c) => !c.ok);
-  const lines = [
-    `# Warden kit trial ${PLUGIN.version}`,
-    '',
-    `${checks.length} checks, ${failures.length} failed. Node ${process.version}, ${process.platform}.`,
-    '',
-    '| Step | Check | Verdict | Detail |',
-    '|---|---|---|---|',
-    ...checks.map((c) => `| ${c.step} | ${c.check} | ${c.ok ? 'ok' : '**FAILED**'} | ${c.detail} |`),
-    '',
-  ];
-  writeFileSync(join(OUTPUT, 'report.md'), lines.join('\n'));
-  writeFileSync(join(OUTPUT, 'verdicts.json'), `${JSON.stringify(checks, null, 2)}\n`);
-  console.log(`\n${checks.length} checks, ${failures.length} failed. Report: ${join(OUTPUT, 'report.md')}`);
-  return failures.length === 0;
+  await admissionTrial(project);
 }
 
 try {

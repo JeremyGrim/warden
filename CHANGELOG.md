@@ -1,9 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.4.14 - 2026-12-10
+
+A project can admit each deposit before the train takes it, and the kit takes as the factory only a tree of the same project.
+
+### Added
+
+- **The project's admission of each deposit** (`train.admission` in `config/factory.json`, optional): `{ command, timeout_seconds }`. Once per ready deposit, after its commits are found and before the batch is chosen, the train runs the command with the deposit on its standard input as JSON: `deposit`, `tree`, `branch`, the `commit` taken, the `base` of the main branch, `tasks`, and `fields`, every line of the deposit file, those the kit does not read included (`praxis_work`). Exit 0 admits; 1 refuses for this train, with the first line of its output as the cause; any other code, no answer within `timeout_seconds` (30), or a program that cannot be found lets the deposit wait, refused by nobody. A configured admission never lets a deposit go up without a 0, and one deposit's answer never holds another. See [docs/admission.md](docs/admission.md).
+- **An answer that holds one train only.** It lives in `<deposit>.admission.json`, never in a refusal file: the deposit stays ready, and the same commit is asked again at the next train. `status.mjs --json` gives it in `dock.ready[].admission` and `mine[].admission` (`state`, `cause`, `detail`), the interface in the Ready list of the dock, the train log and the history line say it. `watch` does not leave for a deposit held less than `train.retry_minutes` ago on the same commit.
+- **What the kit writes is admitted by its content, without asking**: a `config-<name>.txt` whose commits change only `config/<name>.json`, a file that passes its schema; a `kit.txt` whose commits change only `scripts/warden/`, a folder that matches its `kit.json`. A deposit with such a name and other content is asked like the others. The factory's own branch (`--with`) is never asked.
 
 ### Changed
 
+- A deposit keeps every `key = value` line in `fields`; a key may hold digits and `_`.
+- The end-to-end trial is split: its harness in `tools/e2e-harness.mjs`, the admission scenario in `tools/e2e-admission.mjs`.
 - **The kit takes as the factory only a tree of the same project.** `warden.factory` was read through every Git configuration and taken as it was: a global value, or one naming a tree of another repository, made that tree the factory (5 December 2026, a question from the Praxis team). The value is now taken only when it is set in the clone, names an existing folder at the top of a Git tree, and that tree is a worktree of the same clone or a separate clone that shares its push slot. One function reads it for the status, the train, a release, a version bump, the disk and the push hook, and the interface follows the same rule. It reads each folder on its own, even from the push hook of a linked worktree, whose absolute `GIT_DIR` would otherwise make any folder look like this clone.
 - **A refused declaration is said, and opens nothing.** `status.mjs` gives `role: misdeclared`, distinct from `unset`, with `factory_declared` (the value) and `factory_refused` (`unreadable_scope`, `not_local`, `missing`, `not_a_tree`, `other_project`); `factory_tree` stays null. `unreadable_scope`: a Git older than 2.26 cannot say which configuration a value comes from (`git config --show-scope`); the value, or a separate clone's `warden.slot`, is refused rather than read as nothing declared, which would open the push to the main branch. The train, a release, a version bump and `disk.mjs clean --own` refuse with the cause and the gesture that repairs it, and the push hook refuses a push to the main branch from every tree. The interface shows "factory misdeclared" and raises a case to handle. `unset` still refuses nothing.
 

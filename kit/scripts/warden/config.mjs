@@ -29,6 +29,8 @@ export const FACTORY_DEFAULTS = {
     cargo_profiles: ['debug', 'release'],
     // Test reporter for guard scripts: 'dot' (default, one dot per test) or 'spec' (verbose with assertions).
     guards_reporter: 'dot',
+    // The project's admission of each ready deposit (admission.mjs): `{ command, timeout_seconds }`. Null: none asked.
+    admission: null,
   },
   history: { keep_days: 90 },
   // The version line the factory bumps within (`"0.4"`, a string), and the manifests when the usual ones are not

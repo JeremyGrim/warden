@@ -85,6 +85,7 @@ export const UI_CONFIG_EN = {
   'ui.cfg.train_memory_job': 'bounds the build jobs, in GiB per job',
   'ui.cfg.train_retry': 'minutes before a halt is tried again',
   'ui.cfg.train_notice': 'minutes before a halt is noticed',
+  'ui.cfg.train_admission': 'the project command asked once per ready deposit before the batch (0 admits, 1 refuses for this train): command, timeout_seconds',
   'ui.cfg.train_profiles': 'Cargo profiles whose binaries count as builds for the CPU priority',
   'ui.cfg.history_keep': 'how long the history is kept, in days',
   'ui.cfg.version_line': 'the version line; leaving it is your decision',

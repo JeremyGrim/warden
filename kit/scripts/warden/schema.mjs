@@ -105,6 +105,7 @@ const FACTORY = object({
     retry_minutes: number(0),
     halt_notice_minutes: number(0),
     cargo_profiles: list(string),
+    admission: nullable(object({ command, timeout_seconds: int(1) }, ['command'])),
   }),
   history: object({ keep_days: int(1) }),
   version: nullable(object({ line, files: list(object({ file: string, read: reading }, ['file', 'read'])) })),

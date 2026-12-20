@@ -167,10 +167,12 @@ function readyList(ctx, d, dockRel) {
     search: t('ui.dock.search'), empty: t('ui.dock.ready_empty'),
     rows: ready.map((r, i) => {
       const x = r.deposit;
+      // What the project's admission said at the latest train, when it did not admit this commit (status.mjs).
+      const admission = x.admission ? t(`ui.dock.admission_${x.admission.state}`, { cause: x.admission.cause ?? '—', detail: x.admission.detail ?? '—' }) : null;
       return {
-        id: x.name, search: `${x.name} ${x.branch} ${x.commit ?? ''} ${(x.tasks ?? []).join(' ')}`,
+        id: x.name, search: `${x.name} ${x.branch} ${x.commit ?? ''} ${(x.tasks ?? []).join(' ')} ${x.admission?.cause ?? ''}`,
         cells: [
-          cell(String(i + 1), r.priority !== null ? t('ui.dock.priority', { n: r.priority }) : null),
+          cell(String(i + 1), x.admission ? t(`ui.dock.admission_${x.admission.state}_short`) : r.priority !== null ? t('ui.dock.priority', { n: r.priority }) : null),
           cell(x.name, null, { strong: true }),
           cell(x.branch ?? '—', x.commit ? short(x.commit) : t('ui.dock.tip'), { mono: true }),
           cell((x.tasks ?? []).join(', ') || '—'),
@@ -182,6 +184,7 @@ function readyList(ctx, d, dockRel) {
           [t('ui.dock.commit'), x.commit ?? t('ui.dock.no_commit'), { mono: Boolean(x.commit) }],
           [t('ui.dock.scenario'), r.fields?.scenario || '—'],
           [t('ui.dock.priority_label'), r.priority !== null ? String(r.priority) : t('ui.dock.no_priority')],
+          ...(admission ? [[t('ui.dock.admission'), admission]] : []),
           [t('ui.col.file'), r.file ?? '—', { mono: true }],
         ], r.file ? [btn(t('ui.open.deposit'), () => ctx.file(d, r.file), { small: true })] : []),
       };

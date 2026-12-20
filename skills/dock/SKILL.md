@@ -43,5 +43,6 @@ scenario = <journey scenario, when the change shows on screen>
 
   Then write the new commit in the deposit (`commit = <git rev-parse HEAD>`): that alone puts it back in the queue. The refused line can stay. The same commit docked again stays refused.
 - A branch that only conflicted with another branch of the batch waits for the next train, with no refusal.
+- When the project declares an admission (`train.admission` in `config/factory.json`), the train asks it before taking your deposit. Every line of your deposit reaches it, those Warden does not read included (`praxis_work = …`). Not admitted, the deposit stays ready, with no refusal file: `status.mjs --agent <name> --json` gives `mine[].admission`, `{ state, cause, detail }`. `refused` means the project refused it for this train, for the `cause` given: act on that cause outside Warden; the same commit is asked again at the next train, with nothing to dock again. `waiting` means the admission did not answer: nothing to do, it is asked again.
 - A halted train (`dock.halt` in the status) refused nobody: your deposit waits. When the halt is a red main branch and the cause is yours to repair, the repair is a deposit like any other.
 - The factory never resolves a conflict in place of the author.

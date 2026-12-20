@@ -84,6 +84,7 @@ export const UI_CONFIG_FR = {
   'ui.cfg.train_memory_job': 'borne les tâches de compilation, en Gio par tâche',
   'ui.cfg.train_retry': 'minutes avant un nouvel essai d’une halte',
   'ui.cfg.train_notice': 'minutes avant le signalement d’une halte',
+  'ui.cfg.train_admission': 'la commande du projet interrogée une fois par dépôt prêt avant le lot (0 admet, 1 refuse pour ce train) : command, timeout_seconds',
   'ui.cfg.train_profiles': 'profils Cargo dont les binaires comptent comme builds pour la priorité',
   'ui.cfg.history_keep': 'la conservation de l’historique, en jours',
   'ui.cfg.version_line': 'la ligne de version ; en sortir est votre décision',

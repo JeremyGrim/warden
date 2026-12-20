@@ -21,9 +21,10 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { admitDeposits, pruneAdmissions } from './admission.mjs';
 import { FACTORY_DEFAULTS, factoryDeclaration, misdeclaredText, readFactory, ROOT, run, runCaptured, sameTree, stationSetting } from './config.mjs';
 import { freeMemory, stationProcesses } from './disk.mjs';
-import { clearHalt, clearRefusal, clearTrain, continuedHalt, dockFolder, dockKey, haltHolds, readDock, readHalt, readyDeposits, whileHalted, writeHalt, writeRefusal, writeTrain } from './dock.mjs';
+import { admissionPath, admissionRests, clearHalt, clearRefusal, clearTrain, continuedHalt, dockFolder, dockKey, haltHolds, readDock, readHalt, readyDeposits, whileHalted, writeHalt, writeRefusal, writeTrain } from './dock.mjs';
 import { appendHistory, historyPath } from './history.mjs';
 import { t } from './messages.mjs';
 import { EXIT_HALTED, EXIT_INCOMPLETE, failureClass, firstError, refusal, transientCause } from './outcome.mjs';
@@ -265,6 +266,7 @@ async function runTrain(argv, factory) {
   let stopped = false;
   let batch = [];
   let up = [];
+  let held = [];
   const refused = [];
   const pending = [];
 
@@ -298,6 +300,8 @@ async function runTrain(argv, factory) {
     mainSha = must(['rev-parse', tracking]);
     const halt = readHalt(dock);
     const deposits = readyDeposits(readDock(dock));
+    // An answer of the admission about a deposit gone, or an admission no longer configured, says nothing anymore.
+    if (!dryRun) pruneAdmissions(dock, train.admission ? deposits.map((d) => d.name) : []);
     readyList = [...deposits];
     const readyKey = dockKey(deposits);
     if (!deposits.length && halt && !dryRun) clearHalt(dock);
@@ -319,19 +323,23 @@ async function runTrain(argv, factory) {
       if (found.cause) refused.push({ deposit, result: { ...found, step: t('train.step.dock') } });
       else candidates.push({ ...deposit, ...found });
     }
+    // The project's admission, when it has one (admission.mjs): a deposit it does not admit waits for the next train,
+    // refused by nobody beyond this one.
+    const asked = await admitDeposits(candidates, { admission: train.admission, dock, root: ROOT, base: mainSha, say, log, train: trainStamp, write: !dryRun });
+    held = asked.held;
     // Conflicts show without verifying: stack in order until the batch is full. A branch that conflicts with the main
     // branch alone is set aside; one that only conflicts with another branch of the batch waits, since that one may go
     // out (21 November).
     restart();
     let conflicts;
-    ({ batch, conflicts } = chooseBatch(candidates, stackFiles, max));
+    ({ batch, conflicts } = chooseBatch(asked.admitted, stackFiles, max));
     for (const { deposit } of conflicts) {
       restart();
       const files = stackFiles(deposit);
       if (files) refused.push({ deposit, result: { class: 'conflict', files, cause: t('train.conflict', { branch: main, files: fileList(files) }) } });
       else pending.push(deposit);
     }
-    const waiting = candidates.length - batch.length - conflicts.length + pending.length;
+    const waiting = asked.admitted.length - batch.length - conflicts.length + pending.length + held.length;
     say(t('train.summary', { branches: batch.map((d) => `${d.branch} (${d.commits.length})`).join(', ') || t('train.none'), refused: refused.length, waiting }));
 
     if (dryRun) {
@@ -490,6 +498,7 @@ async function runTrain(argv, factory) {
           appendFileSync(file, `\ntaken = ${deposit.tip} in ${top} at ${new Date().toISOString()}\n`);
           renameSync(file, join(taken, `${stamp()}-${deposit.name}`));
           clearRefusal(dock, deposit.name);
+          rmSync(admissionPath(dock, deposit.name), { force: true });
         }
         const scenario = deposit.scenarios?.length ? t('train.note_scenario', { scenarios: deposit.scenarios.join(', ') }) : t('train.note_no_scenario');
         for (const task of deposit.tasks) note(task, t('train.note_up', { branch: main, time: clockTime(), commit: short, source: deposit.branch, except, scenario }));
@@ -530,13 +539,14 @@ async function runTrain(argv, factory) {
     say(t(`train.halt.${halted}`, { branch: main, cause: error.halt.cause }));
     return EXIT_HALTED;
   } finally {
-    if (!dryRun && (batch.length || refused.length || halted)) {
+    if (!dryRun && (batch.length || refused.length || held.length || halted)) {
       appendHistory(historyPath(slot), {
         kind: 'train', base: mainSha, batch: batch.map((d) => d.name), trials: stats.trials,
         steps: Object.fromEntries(Object.entries(stats.steps).map(([k, s]) => [k, Math.round(s * 10) / 10])),
         up: up.filter((d) => !d.own).map((d) => ({ name: d.name, branch: d.branch, commit: d.tip, waited_s: Math.round((Date.now() - d.moment) / 1000) })),
         out: refused.map(({ deposit, result }) => ({ name: deposit.name, class: result.class })),
-        waiting: pending.length, pending: pending.map((d) => d.name), halted, outcome: halted ? 'halted' : stopped ? 'stopped' : 'done', not_run: [...notRun], seconds: (Date.now() - begin) / 1000,
+        waiting: pending.length, pending: pending.map((d) => d.name), halted,
+        ...(held.length ? { admission: held.map(({ deposit, record }) => ({ name: deposit.name, state: record.state })) } : {}), outcome: halted ? 'halted' : stopped ? 'stopped' : 'done', not_run: [...notRun], seconds: (Date.now() - begin) / 1000,
         log: `train-logs/${trainStamp}.log`,
       }, { keepDays: factory.history.keep_days });
     }
@@ -577,13 +587,16 @@ async function watch(factory) {
   if (!slot) throw new Error(t('train.no_slot', { work: factory.work_dir }));
   const dock = dockFolder(slot, factory);
   for (;;) {
-    const ready = readyDeposits(readDock(dock));
+    // A deposit the admission held a moment ago does not make a train leave by itself (dock.mjs, admissionRests); the
+    // halt still compares the whole dock.
+    const all = readyDeposits(readDock(dock));
+    const ready = factory.train.admission ? all.filter((d) => !admissionRests(d, { retryMinutes: factory.train.retry_minutes })) : all;
     if (ready.length) {
       const halt = readHalt(dock);
       const free = halt?.reason === 'memory' ? freeMemory() : null;
       const verdict = whileHalted(halt, {
         main: halt?.class === 'baseline' ? (remoteMain(factory) ?? halt.main) : null,
-        dock: dockKey(ready),
+        dock: dockKey(all),
         freeGib: free === null ? null : free / GIB,
         train: factory.train,
       });

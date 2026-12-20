@@ -98,6 +98,7 @@ The `secrets` model admits one fictitious user name in test paths: `person`, its
 | `train.retry_minutes` | A train halted by an incident tries again this long after the latest train that met it, or sooner when the dock changes (10) |
 | `train.halt_notice_minutes` | Past this delay since the halt began, `watch` says it once, with exit code 75 (30) |
 | `train.cargo_profiles` | The Cargo profiles whose binaries count as builds for the CPU priority during a train, besides `deps` (`["debug", "release"]`). Name a project's own profiles here |
+| `train.admission` | `{ command, timeout_seconds }`: the project's command asked once per ready deposit before the batch: `0` admits, `1` refuses for this train with a cause, anything else lets it wait. Absent or `null`: nothing is asked. See [admission.md](admission.md) |
 | `version.line` | The version line the factory bumps within, as a string (`"0.4"`). Absent: the current major.minor. Leaving it is the person's decision, by changing this key |
 | `version.files` | The manifests that carry the version, `{ file, read }` as in `versions` of `config/rules.json`. Absent: `versions` of the rules, else `package.json`, `Cargo.toml` and `.claude-plugin/plugin.json` |
 | `history.keep_days` | The local history keeps this many days once it passes 512 KiB (90) |
