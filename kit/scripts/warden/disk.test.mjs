@@ -2,16 +2,18 @@
 import './git-env.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   GIB, buildInTree, cargoLocks, clean, cleanBuild, cloneTree, disposables, evaluate, heldLocks, measure, readable, refusalReason,
   sharedCaches, sharedTarget, treeBusy, worktrees,
 } from './disk.mjs';
 
+const KIT = dirname(fileURLToPath(import.meta.url));
 const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
 const BUDGETS = { min_free_gib: 0, max_build_gib: 1000, max_incremental_gib: 1000, max_worktrees: 1, max_worktree_age_days: 7 };
 
@@ -354,4 +356,95 @@ test('--tree names a tree of the clone, or of a declared folder of agent trees, 
   assert.equal(cloneTree(root, join(dirname(root), 'agents')), false, 'the folder itself is no tree');
   mkdirSync(join(outside, 'sub'));
   assert.equal(cloneTree(root, join(outside, 'sub')), false, 'a folder inside a tree is not a tree');
+});
+
+// The command itself, in a throwaway project that carries the kit: what the interface of another tool reads (`--json`),
+// and the text a person reads, unchanged.
+function kitProject(t) {
+  const trays = tray(t);
+  const root = join(trays, 'project');
+  mkdirSync(join(root, 'scripts', 'warden'), { recursive: true });
+  for (const name of readdirSync(KIT).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) cpSync(join(KIT, name), join(root, 'scripts', 'warden', name));
+  const git = (cwd, ...args) => {
+    const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+  };
+  git(root, 'init', '-b', 'main');
+  writeFileSync(join(root, 'a.txt'), 'a');
+  git(root, 'add', 'a.txt');
+  git(root, 'commit', '-m', 'a');
+  write(join(root, 'target/debug/incremental/a/b.bin'), 200);
+  write(join(root, 'target/debug/deps/a.rlib'), 100);
+  write(join(root, 'node_modules/.cache/n.bin'), 7);
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  void NODE_TEST_CONTEXT;
+  const disk = (...args) => spawnSync(process.execPath, ['scripts/warden/disk.mjs', 'clean', ...args], { cwd: root, encoding: 'utf8', env });
+  return { trays, root, git, disk };
+}
+
+test('clean --json: one object, a dry run that removes nothing, each target with its size', (t) => {
+  const { root, disk } = kitProject(t);
+  const r = disk('--json');
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.apply, false);
+  assert.equal(out.deep, false);
+  assert.equal(out.mode, 'workstation');
+  assert.equal(out.error, null);
+  assert.equal(out.roots.length, 1);
+  assert.equal(out.roots[0].path, root);
+  assert.equal(out.roots[0].kind, 'root');
+  assert.equal(out.roots[0].busy, null);
+  const incremental = out.roots[0].items.find((i) => i.target === join(root, 'target', 'debug', 'incremental'));
+  assert.deepEqual(incremental, { target: join(root, 'target', 'debug', 'incremental'), bytes: 200, removed: false, refused: null });
+  assert.equal(out.total, 207);
+  assert.ok(existsSync(join(root, 'target/debug/incremental/a/b.bin')), 'nothing removed');
+});
+
+test('clean --json --apply removes, and says what it removed', (t) => {
+  const { root, disk } = kitProject(t);
+  const out = JSON.parse(disk('--json', '--apply').stdout);
+  assert.equal(out.apply, true);
+  assert.equal(out.total, 207);
+  assert.ok(out.roots[0].items.every((i) => i.removed && i.refused === null));
+  assert.ok(!existsSync(join(root, 'target/debug/incremental')));
+  assert.ok(existsSync(join(root, 'target/debug/deps/a.rlib')), 'dependencies are kept');
+  const deep = JSON.parse(disk('--json', '--deep').stdout);
+  assert.equal(deep.deep, true);
+  assert.ok(deep.roots[0].items.some((i) => i.target === join(root, 'target') && i.bytes === 100 && !i.removed));
+});
+
+test('clean --tree --json: a refusal keeps its exit code and is given in the object; a tree of the clone is cleaned alone', (t) => {
+  const { trays, root, git, disk } = kitProject(t);
+  const refused = disk('--tree', join(trays, 'elsewhere'), '--json');
+  assert.equal(refused.status, 1);
+  const out = JSON.parse(refused.stdout);
+  assert.equal(out.mode, 'tree');
+  assert.equal(out.error.code, 'not_a_tree');
+  assert.match(out.error.message, /is not a tree of this clone/);
+  assert.deepEqual(out.roots, []);
+  assert.equal(refused.stderr, '', 'nothing but the object');
+  const tree = join(trays, 'tree');
+  git(root, 'worktree', 'add', '-b', 'trial', tree);
+  write(join(tree, 'target/tmp/t.bin'), 5);
+  const one = JSON.parse(disk('--tree', tree, '--json').stdout);
+  assert.deepEqual(one.roots.map((r) => [r.path, r.kind]), [[tree, 'tree']]);
+  assert.equal(one.total, 5);
+  const own = disk('--own', '--json');
+  assert.equal(own.status, 1);
+  assert.equal(JSON.parse(own.stdout).error.code, 'not_own');
+});
+
+test('clean without --json speaks as before', (t) => {
+  const { root, disk } = kitProject(t);
+  const r = disk();
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split(/\r?\n/);
+  assert.ok(lines.includes(`${'To remove'.padEnd(10)} ${readable(200).padStart(10)}  ${join(root, 'target', 'debug', 'incremental')}`), r.stdout);
+  assert.equal(lines.at(-2), `Dry run, nothing removed: ${readable(207)}.`);
+  assert.equal(lines.at(-1), 'To really remove: add --apply.');
+  const refused = disk('--tree', 'relative');
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stdout, '');
+  assert.match(refused.stderr, /relative is not a tree of this clone/);
 });

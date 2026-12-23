@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.4.14 - 2026-12-10
+## 0.4.15 - 2026-12-23
+
+The disk cleanup can be read by another tool.
+
+### Added
+
+- **`disk.mjs clean --json`**: one JSON object on the standard output, and no line of text, for each mode (`--own`, `--tree <path>`, this tree with the `roots` and `builds`): `apply`, `deep`, `mode`, `roots[]` (`path`, `kind`: `root`, `own`, `tree` or `build`, `busy`, and `items[]`: `target`, `bytes`, `removed`, `refused`), `total` in bytes, and `error`: `null`, or `{ code, message }` when the command refuses (`not_own`, `misdeclared`, `not_a_tree`, `factory_own`), with exit code 1 as before. Without `--apply` it stays a dry run that removes nothing; without `--json`, the text is unchanged. See [docs/disk.md](docs/disk.md), a new page on the disk method.
+
+## 0.4.14 - 2026-12-20
 
 A project can admit each deposit before the train takes it, and the kit takes as the factory only a tree of the same project.
 

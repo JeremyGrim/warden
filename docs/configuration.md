@@ -142,7 +142,7 @@ Without `--from`, the text is read from the standard input. `deposit` checks the
 | `max_worktree_age_days` | 7 |
 | `frozen_copies` | folders that are read and never compiled (the origin of a migration) |
 
-`config/disk.local.json` overrides them for one workstation, never committed. It also lists `roots` and `builds` measured outside the repository, and `shared_caches` (`path`, `max_gib`).
+`config/disk.local.json` overrides them for one workstation, never committed. It also lists `roots` and `builds` measured outside the repository, and `shared_caches` (`path`, `max_gib`). What `disk.mjs` measures and cleans: [disk.md](disk.md).
 
 ## Workstation settings
 

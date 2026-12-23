@@ -1,6 +1,6 @@
 {
   "name": "warden",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "files": {
     "admission.mjs": "384b531884746982c42ee54b5343afc81e9ba079153d9e50e34cd489d32c9196",
     "admission.test.mjs": "0884090c718359c10e4437095a4011b372c7a757c90bb778ae8ec3deac81a3c3",
@@ -11,8 +11,8 @@
     "config.mjs": "7939a4f330005fda2e2c8e0b2e84087111dac8bb1af8546f7af330e3820b9ece",
     "decision.mjs": "25121b3a7b47a6c9334bea8633543437806a0137b8596cfb9f8ed463d3f88ac3",
     "decision.test.mjs": "422efee52752c96486ffb372158bc6bbf600cd506ce0f282c705fd2482aa965e",
-    "disk.mjs": "b4a2c9b0df8c8427c29c0bcd9597120e8bd13d6980b7efa327117dbe02bb07f3",
-    "disk.test.mjs": "6cd0b13dd3017b6a60bf1f83fc7e0cc9bd8dfd6984e7eade1a24bff85314c715",
+    "disk.mjs": "ec700c4395725bb09ad3fba01a2c38d985825885533a73c5dc8e6e3f11a34279",
+    "disk.test.mjs": "1b623b246e35ebed52710a9426ddaf272e1616a3d55765e3777e0d713606bf03",
     "dock.mjs": "f0c505d4495825a76c253e8c22f58896add6c6ab9dd033aa990f9625becd4124",
     "dock.test.mjs": "a0119dc47393fdea000bfe80fc2fef77781cf85f2338f19a220f15105fac1f16",
     "git-env.mjs": "9b05f5362470577f1c0b85572e8fb3c7bd17c2b41461909f3225795097a624b1",

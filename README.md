@@ -164,6 +164,7 @@ The installer writes `AGENTS.md` and `CLAUDE.md` in the resolved locale (`--loca
 - [Admission](docs/admission.md)
 - [Interface](docs/interface.md)
 - [Build cache](docs/build-cache.md)
+- [Disk](docs/disk.md)
 - [Configuration](docs/configuration.md)
 - [Skills and agent](docs/skills.md)
 - [Architecture](docs/architecture.md)

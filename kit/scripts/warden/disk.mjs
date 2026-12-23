@@ -8,6 +8,7 @@
 //   node scripts/warden/disk.mjs clean  [--deep] [--apply] [--root <repo>]... [--build <folder>]...
 //   node scripts/warden/disk.mjs clean  --own [--deep] [--apply]     the factory tree alone, from the factory tree
 //   node scripts/warden/disk.mjs clean  --tree <path> [--deep] [--apply]   one other tree of the clone alone
+//   node scripts/warden/disk.mjs clean  ... --json                    any of the three, as one JSON object
 //
 // `clean` is a dry run by default. Nothing follows a link, nothing leaves the root, and a worktree is never removed by
 // this tool.
@@ -519,34 +520,38 @@ export function cloneTree(root, tree) {
 // tree is nobody else's. It refuses in any other tree.
 // `--tree <path>`: one tree of the clone, on the person's gesture, and nothing else: neither the tree it runs from, nor
 // the `roots` and `builds` of the workstation. The factory tree is cleaned by the factory, with `--own`.
+// `--json`: one object on the standard output and nothing else, for the interface of another tool (docs/disk.md):
+// `{ apply, deep, mode, roots: [{ path, kind, busy, items: [{ target, bytes, removed, refused }] }], total, error }`.
+// A refusal keeps its exit code 1 and is also given in `error` (`{ code, message }`); a busy tree in its `busy`.
 async function cleanCommand(argv, config) {
   const apply = argv.includes('--apply');
   const deep = argv.includes('--deep');
+  const json = argv.includes('--json');
+  const out = { apply, deep, mode: 'workstation', roots: [], total: 0, error: null };
+  const said = () => json && console.log(JSON.stringify(out, null, 2));
+  const refuse = (code, message) => {
+    out.error = { code, message };
+    if (!json) console.error(message);
+    process.exitCode = 1;
+    said();
+  };
   let roots = null;
   if (argv.includes('--own')) {
+    out.mode = 'own';
     const declared = factoryDeclaration(ROOT);
     if (declared.refused || !declared.tree || !samePath(declared.tree, ROOT)) {
-      console.error(declared.refused ? misdeclaredText(declared) : t('disk.clean.not_own', { tree: declared.tree ?? '-' }));
-      process.exitCode = 1;
-      return;
+      return refuse(declared.refused ? 'misdeclared' : 'not_own', declared.refused ? misdeclaredText(declared) : t('disk.clean.not_own', { tree: declared.tree ?? '-' }));
     }
     roots = [ROOT];
   } else if (argv.includes('--tree')) {
+    out.mode = 'tree';
     const named = argv[argv.indexOf('--tree') + 1];
     const tree = named && isAbsolute(named) ? resolve(named) : null;
     // The declared tree is spared even when its declaration is refused: a wrong value never opens a cleanup.
     const { declared } = factoryDeclaration(ROOT);
     const factoryTree = declared ? resolve(ROOT, declared) : null;
-    if (!tree || !cloneTree(ROOT, tree)) {
-      console.error(t('disk.clean.not_a_tree', { tree: named ?? '-' }));
-      process.exitCode = 1;
-      return;
-    }
-    if (factoryTree && samePath(factoryTree, tree)) {
-      console.error(t('disk.clean.factory_own', { tree }));
-      process.exitCode = 1;
-      return;
-    }
+    if (!tree || !cloneTree(ROOT, tree)) return refuse('not_a_tree', t('disk.clean.not_a_tree', { tree: named ?? '-' }));
+    if (factoryTree && samePath(factoryTree, tree)) return refuse('factory_own', t('disk.clean.factory_own', { tree }));
     roots = [tree];
   }
   if (roots) {
@@ -555,31 +560,32 @@ async function cleanCommand(argv, config) {
   }
   const processes = apply ? stationProcesses() : [];
   // Each tree for itself: a build in another tree of the workstation does not hold this one back.
-  const free = async (path) => {
-    if (!apply) return true;
-    const busy = await treeBusy(path, processes);
-    if (!busy) return true;
-    console.error(t('disk.clean.busy', { path, reason: busy }));
-    process.exitCode = 1;
-    return false;
-  };
-  let total = 0;
-  const show = ({ target, bytes, removed, refused }) => {
-    if (refused) {
-      console.log(`${t('disk.clean.refused').padEnd(10)} ${target}: ${refused}`);
+  const visit = async (path, kind, list) => {
+    const entry = { path, kind, busy: null, items: [] };
+    out.roots.push(entry);
+    const busy = apply ? await treeBusy(path, processes) : null;
+    if (busy) {
+      entry.busy = busy;
+      if (!json) console.error(t('disk.clean.busy', { path, reason: busy }));
+      process.exitCode = 1;
       return;
     }
-    total += bytes;
-    console.log(`${(removed ? t('disk.clean.removed') : t('disk.clean.to_remove')).padEnd(10)} ${readable(bytes).padStart(10)}  ${target}`);
+    for (const { target, bytes, removed, refused } of await list()) {
+      entry.items.push({ target, bytes, removed, refused: refused ?? null });
+      if (refused) {
+        if (!json) console.log(`${t('disk.clean.refused').padEnd(10)} ${target}: ${refused}`);
+        continue;
+      }
+      out.total += bytes;
+      if (!json) console.log(`${(removed ? t('disk.clean.removed') : t('disk.clean.to_remove')).padEnd(10)} ${readable(bytes).padStart(10)}  ${target}`);
+    }
   };
-  for (const root of roots ?? requestedRoots(argv, config)) {
-    if (await free(root)) (await clean({ root, deep, apply })).forEach(show);
-  }
-  for (const build of requestedBuilds(argv, config)) {
-    if (await free(build)) (await cleanBuild({ build, deep, apply })).forEach(show);
-  }
-  console.log(apply ? t('disk.clean.total_removed', { size: readable(total) }) : t('disk.clean.total_dry', { size: readable(total) }));
+  for (const root of roots ?? requestedRoots(argv, config)) await visit(root, out.mode === 'workstation' ? 'root' : out.mode, () => clean({ root, deep, apply }));
+  for (const build of requestedBuilds(argv, config)) await visit(build, 'build', () => cleanBuild({ build, deep, apply }));
+  if (json) return said();
+  console.log(apply ? t('disk.clean.total_removed', { size: readable(out.total) }) : t('disk.clean.total_dry', { size: readable(out.total) }));
   if (!apply) console.log(t('disk.clean.hint'));
+  return undefined;
 }
 
 async function main(argv) {
