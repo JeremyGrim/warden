@@ -2,6 +2,12 @@
 // placeholders (the messages.test.mjs guard checks it).
 
 export const EN = {
+  'protocol.class.violation': 'Repository rule violation',
+  'protocol.class.defect': 'Check failure on the branch',
+  'protocol.class.conflict': 'Merge conflict',
+  'protocol.class.transient': 'Workstation incident',
+  'protocol.class.incomplete': 'Check could not run',
+  'protocol.class.baseline': 'Main branch failure',
   // Rules
   'root.file': 'file not allowed at the root; the list is in config/rules.json',
   'root.dir': 'folder "{dir}" not allowed at the root; the list is in config/rules.json',

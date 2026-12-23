@@ -13,6 +13,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync
 import { dirname, join } from 'node:path';
 
 export const HALT = '_halt.json';
+export const DOCK_STATES = ['ready', 'refused', 'taken'];
 // The train under way: its batch, its trial, its step, rewritten at each step and removed at its end. A file left by a
 // train whose process is gone says an interrupted train, which the next one recovers.
 export const TRAIN = '_train.json';

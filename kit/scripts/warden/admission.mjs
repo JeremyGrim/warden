@@ -28,6 +28,9 @@ import { t } from './messages.mjs';
 import { checkConfig, CONFIG_FILES } from './schema.mjs';
 
 export const ADMISSION_TIMEOUT_SECONDS = 30;
+export const ADMISSION_STATES = ['admitted', 'refused', 'waiting'];
+export const ADMISSION_EXEMPTIONS = ['config', 'kit'];
+export const ADMISSION_EXIT_CODES = { admitted: 0, refused: 1 };
 const OUTPUT_MAX = 64 * 1024;
 const CAUSE_MAX = 300;
 const KIT_FOLDER = 'scripts/warden/';

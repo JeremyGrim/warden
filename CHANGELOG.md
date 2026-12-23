@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.16 - 2026-12-23
+
+### Added
+
+- A generated `scripts/warden/protocol.json` ships the dock, admission, train, and refusal vocabulary in the kit for consumers such as Praxis. It includes English and French labels, next gestures, exit codes, and the admission timeout. `tools/protocol.mjs` regenerates it from kit constants and message catalogs; its test rejects drift. Train behavior is unchanged.
+
 ## 0.4.15 - 2026-12-23
 
 The disk cleanup can be read by another tool.

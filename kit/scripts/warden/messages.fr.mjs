@@ -2,6 +2,12 @@
 // it); commands, configuration keys and rule ids stay in English.
 
 export const FR = {
+  'protocol.class.violation': 'Règle du dépôt enfreinte',
+  'protocol.class.defect': 'Contrôle en échec sur la branche',
+  'protocol.class.conflict': 'Conflit de fusion',
+  'protocol.class.transient': 'Incident du poste',
+  'protocol.class.incomplete': 'Contrôle non exécuté',
+  'protocol.class.baseline': 'Échec de la branche principale',
   // Règlement
   'root.file': 'fichier non admis à la racine ; la liste est dans config/rules.json',
   'root.dir': 'dossier « {dir} » non admis à la racine ; la liste est dans config/rules.json',

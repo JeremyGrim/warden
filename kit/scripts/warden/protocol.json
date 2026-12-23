@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "kitVersion": "0.4.16",
+  "dock": {
+    "states": [
+      "ready",
+      "refused",
+      "taken"
+    ],
+    "admissionStates": [
+      "admitted",
+      "refused",
+      "waiting"
+    ],
+    "exemptions": [
+      "config",
+      "kit"
+    ]
+  },
+  "train": {
+    "haltClasses": [
+      "baseline",
+      "transient",
+      "incomplete"
+    ],
+    "haltReasons": [
+      "memory"
+    ],
+    "outcomes": [
+      "done",
+      "halted",
+      "stopped"
+    ]
+  },
+  "refusals": {
+    "violation": {
+      "label": {
+        "en": "Repository rule violation",
+        "fr": "Règle du dépôt enfreinte"
+      },
+      "next": "fix_and_redock"
+    },
+    "defect": {
+      "label": {
+        "en": "Check failure on the branch",
+        "fr": "Contrôle en échec sur la branche"
+      },
+      "next": "fix_and_redock"
+    },
+    "conflict": {
+      "label": {
+        "en": "Merge conflict",
+        "fr": "Conflit de fusion"
+      },
+      "next": "rebase_and_redock"
+    },
+    "transient": {
+      "label": {
+        "en": "Workstation incident",
+        "fr": "Incident du poste"
+      },
+      "next": "fix_and_redock"
+    },
+    "incomplete": {
+      "label": {
+        "en": "Check could not run",
+        "fr": "Contrôle non exécuté"
+      },
+      "next": "fix_and_redock"
+    },
+    "baseline": {
+      "label": {
+        "en": "Main branch failure",
+        "fr": "Échec de la branche principale"
+      },
+      "next": "fix_and_redock"
+    }
+  },
+  "exits": {
+    "incomplete": 3,
+    "halted": 75
+  },
+  "admission": {
+    "exitCodes": {
+      "admitted": 0,
+      "refused": 1
+    },
+    "otherExit": "waiting",
+    "defaultTimeoutSeconds": 30
+  }
+}

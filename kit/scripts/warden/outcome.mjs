@@ -13,6 +13,7 @@
 export const EXIT_INCOMPLETE = 3;
 // EX_TEMPFAIL: try again later.
 export const EXIT_HALTED = 75;
+export const REFUSAL_CLASSES = ['violation', 'defect', 'conflict', 'transient', 'incomplete', 'baseline'];
 
 // Workstation incidents, as real trains met them: memory exhausted (os error 1455, LNK1102, 19 November), a file held
 // by another process, a full disk, a network that drops. Kept short on purpose; a project adds its own in

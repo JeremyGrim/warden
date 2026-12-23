@@ -1,5 +1,7 @@
 # Merge Train
 
+The machine-readable states, refusal classes, next gestures, and exit codes are documented in [Train protocol vocabulary](protocol.md).
+
 ## The push slot
 
 One push to the main branch at a time on the workstation, for every tree of the project.

@@ -34,6 +34,9 @@ import { keepSlot, markVerified, slotLog, stationSlot } from './verify.mjs';
 
 // A batch of thirteen that fails costs up to four extra verifications; a batch of four, two (11 November 2026).
 export const MAX_BATCH = FACTORY_DEFAULTS.train.max_batch;
+export const HALT_CLASSES = ['baseline', 'transient', 'incomplete'];
+export const HALT_REASONS = ['memory'];
+export const TRAIN_OUTCOMES = ['done', 'halted', 'stopped'];
 const GIB = 1024 ** 3;
 
 // This train's batch: the candidates in order, each stacked on the previous ones (`stack(deposit)` returns what blocks
