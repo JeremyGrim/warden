@@ -4,7 +4,7 @@
 
 ### Added
 
-- A generated `scripts/warden/protocol.json` ships the dock, admission, train, and refusal vocabulary in the kit for consumers such as Praxis. It includes English and French labels, next gestures, exit codes, and the admission timeout. `tools/protocol.mjs` regenerates it from kit constants and message catalogs; its test rejects drift. Train behavior is unchanged.
+- A generated `scripts/warden/protocol.json` ships the dock, admission, train, and refusal vocabulary in the kit for consumers such as Praxis. It includes English and French labels, exit codes, and the admission timeout. Each failure class says whether it sends the branch back to its author (`blames`, from `BLAMING_CLASSES` in `outcome.mjs`): only those have a next gesture; `transient`, `incomplete` and `baseline` blame nobody, halt the train, and give `next: null`. `tools/protocol.mjs` regenerates it from kit constants and message catalogs; its test rejects drift. Train behavior is unchanged.
 
 ## 0.4.15 - 2026-12-23
 

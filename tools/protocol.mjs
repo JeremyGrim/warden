@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { ADMISSION_EXEMPTIONS, ADMISSION_EXIT_CODES, ADMISSION_STATES, ADMISSION_TIMEOUT_SECONDS } from '../kit/scripts/warden/admission.mjs';
 import { DOCK_STATES } from '../kit/scripts/warden/dock.mjs';
 import { CATALOGS } from '../kit/scripts/warden/messages.mjs';
-import { EXIT_HALTED, EXIT_INCOMPLETE, NEXT, REFUSAL_CLASSES } from '../kit/scripts/warden/outcome.mjs';
+import { BLAMING_CLASSES, EXIT_HALTED, EXIT_INCOMPLETE, NEXT, REFUSAL_CLASSES } from '../kit/scripts/warden/outcome.mjs';
 import { HALT_CLASSES, HALT_REASONS, TRAIN_OUTCOMES } from '../kit/scripts/warden/train.mjs';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,7 +22,9 @@ export function protocol() {
     train: { haltClasses: HALT_CLASSES, haltReasons: HALT_REASONS, outcomes: TRAIN_OUTCOMES },
     refusals: Object.fromEntries(REFUSAL_CLASSES.map((key) => [key, {
       label: { en: CATALOGS.en[`protocol.class.${key}`], fr: CATALOGS.fr[`protocol.class.${key}`] },
-      next: NEXT[key] ?? 'fix_and_redock',
+      // A class that blames nobody sends nothing back to the author: no next gesture is invented for it.
+      blames: BLAMING_CLASSES.includes(key),
+      next: NEXT[key] ?? null,
     }])),
     exits: { incomplete: EXIT_INCOMPLETE, halted: EXIT_HALTED },
     admission: { exitCodes: ADMISSION_EXIT_CODES, otherExit: 'waiting', defaultTimeoutSeconds: ADMISSION_TIMEOUT_SECONDS },

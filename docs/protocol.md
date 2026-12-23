@@ -12,7 +12,9 @@ The root `schema` is the JSON format version and `kitVersion` is the plugin vers
 | `train.haltClasses` | Causes written to `_halt.json`: red main branch (`baseline`), workstation incident (`transient`), or a check that could not run (`incomplete`). |
 | `train.haltReasons` | A more specific halt reason where present; currently `memory` under `transient`. A missing tool is represented by `incomplete`. |
 | `train.outcomes` | Values in a train history entry: `done`, `halted`, `stopped`. |
-| `refusals` | Failure classes, short English and French labels, and the next gesture written to a refusal record. A refusal record only holds for the same commit. |
+| `refusals` | Every failure class, with a short English and French label (`label.en`, `label.fr`), `blames` and `next`. |
+| `refusals.*.blames` | `true` when the class sends the branch back to its author: the train writes a refusal record next to the deposit, which holds while the deposit names the refused commit. That is `violation`, `defect` and `conflict`. `false` when it blames nobody and refuses nothing: a workstation incident is replayed once, then the main branch alone says whose it is (`transient`); a check that could not run halts the train or is recorded as not run, as `verify.when_missing` says (`incomplete`); a red main branch halts the train until the main branch or the dock changes (`baseline`). Those three are the `train.haltClasses`. |
+| `refusals.*.next` | The next gesture the refusal record gives its author, for a class that blames: `fix_and_redock` or `rebase_and_redock`. `null` for a class that blames nobody: the author has nothing to do. |
 | `exits` | Exit codes for incomplete verification and a halted train. |
 | `admission` | Exit 0 admits; exit 1 refuses for this train; any other exit, missing program, or timeout waits. The timeout is the default in seconds, and a project can configure another value. |
 

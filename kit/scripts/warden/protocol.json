@@ -38,6 +38,7 @@
         "en": "Repository rule violation",
         "fr": "Règle du dépôt enfreinte"
       },
+      "blames": true,
       "next": "fix_and_redock"
     },
     "defect": {
@@ -45,6 +46,7 @@
         "en": "Check failure on the branch",
         "fr": "Contrôle en échec sur la branche"
       },
+      "blames": true,
       "next": "fix_and_redock"
     },
     "conflict": {
@@ -52,6 +54,7 @@
         "en": "Merge conflict",
         "fr": "Conflit de fusion"
       },
+      "blames": true,
       "next": "rebase_and_redock"
     },
     "transient": {
@@ -59,21 +62,24 @@
         "en": "Workstation incident",
         "fr": "Incident du poste"
       },
-      "next": "fix_and_redock"
+      "blames": false,
+      "next": null
     },
     "incomplete": {
       "label": {
         "en": "Check could not run",
         "fr": "Contrôle non exécuté"
       },
-      "next": "fix_and_redock"
+      "blames": false,
+      "next": null
     },
     "baseline": {
       "label": {
         "en": "Main branch failure",
         "fr": "Échec de la branche principale"
       },
-      "next": "fix_and_redock"
+      "blames": false,
+      "next": null
     }
   },
   "exits": {

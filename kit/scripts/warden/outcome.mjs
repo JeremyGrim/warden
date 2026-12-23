@@ -88,6 +88,12 @@ export function firstError(text) {
 
 // What the author does next, read without interpreting a sentence.
 export const NEXT = { violation: 'fix_and_redock', defect: 'fix_and_redock', conflict: 'rebase_and_redock' };
+// The classes that send the branch back to its author, with a refusal record and its next gesture: those of NEXT. The
+// others blame nobody and refuse nothing: an incident is replayed once, then the main branch alone says whose it is, and
+// the train halts when it fails there too (`transient`); a check that could not run halts the train or is recorded as
+// not run, as `verify.when_missing` says (`incomplete`); a red main branch halts the train until the main branch or the
+// dock changes (`baseline`).
+export const BLAMING_CLASSES = Object.keys(NEXT);
 
 // A structured refusal: the class, the step, the rule and the paths when a rule is broken, the first error, the log,
 // the refused commit and the base it was verified on, the train, and what to do next. The refused deposit leaves again

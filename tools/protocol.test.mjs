@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { ADMISSION_EXEMPTIONS, ADMISSION_STATES } from '../kit/scripts/warden/admission.mjs';
 import { DOCK_STATES } from '../kit/scripts/warden/dock.mjs';
-import { REFUSAL_CLASSES } from '../kit/scripts/warden/outcome.mjs';
+import { BLAMING_CLASSES, NEXT, REFUSAL_CLASSES } from '../kit/scripts/warden/outcome.mjs';
 import { HALT_CLASSES, HALT_REASONS, TRAIN_OUTCOMES } from '../kit/scripts/warden/train.mjs';
 import { PROTOCOL, REPO, protocol, protocolText } from './protocol.mjs';
 
@@ -17,8 +17,21 @@ test('the installed protocol matches the generator and has both labels', () => {
   for (const item of Object.values(protocol().refusals)) {
     assert.ok(item.label.en);
     assert.ok(item.label.fr);
-    assert.ok(item.next);
   }
+});
+
+test('only a class that sends the branch back to its author has a next gesture; the others halt the train and blame nobody', () => {
+  const { refusals } = protocol();
+  assert.deepEqual(Object.keys(refusals).filter((key) => refusals[key].blames).sort(), ['conflict', 'defect', 'violation']);
+  for (const [key, item] of Object.entries(refusals)) {
+    assert.equal(item.blames, BLAMING_CLASSES.includes(key), key);
+    assert.equal(item.next, item.blames ? NEXT[key] : null, key);
+  }
+  // What the train writes into a refusal record blames; what blames nobody is a halt class.
+  const train = source('train');
+  for (const cls of matches(train, /class: '([^']+)'/g)) assert.ok(BLAMING_CLASSES.includes(cls), cls);
+  assert.match(train, /r\.class = 'defect'/, 'an incident that outlived its replay is blamed only once the main branch alone passes');
+  assert.deepEqual(REFUSAL_CLASSES.filter((key) => !BLAMING_CLASSES.includes(key)).sort(), [...HALT_CLASSES].sort());
 });
 
 test('every emitted admission state, train outcome, halt and refusal class is represented', () => {
